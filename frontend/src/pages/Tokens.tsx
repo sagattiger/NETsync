@@ -6,7 +6,7 @@ import { Page, PageHeader } from "../components/Layout";
 import { Card, Empty, hideMd, hideSm, Modal } from "../components/ui";
 
 interface ApiToken {
-  id: number; name: string; prefix: string; created_by: string | null; created_at: string;
+  id: number; name: string; kind: "public" | "monitor"; prefix: string; created_by: string | null; created_at: string;
   last_used_at: string | null; expires_at: string | null; revoked: boolean; status: "active" | "expired" | "revoked";
 }
 
@@ -18,6 +18,7 @@ function CreateToken({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [expires, setExpires] = useState("");
+  const [kind, setKind] = useState<"public" | "monitor">("public");
   const [created, setCreated] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
@@ -26,7 +27,7 @@ function CreateToken({ onClose }: { onClose: () => void }) {
     setError("");
     try {
       const r = await api<ApiToken & { token: string }>("/tokens", {
-        body: { name, expires_at: expires ? new Date(`${expires}T23:59:59`).toISOString() : null },
+        body: { name, kind, expires_at: expires ? new Date(`${expires}T23:59:59`).toISOString() : null },
       });
       setCreated(r.token);
       qc.invalidateQueries({ queryKey: ["tokens"] });
@@ -50,8 +51,9 @@ function CreateToken({ onClose }: { onClose: () => void }) {
             <button className="btn btn-primary shrink-0" onClick={copy}><Icon name={copied ? "check" : "note"} className="w-3.5 h-3.5" /> {copied ? "Copied" : "Copy"}</button>
           </div>
           <div className="text-xs text-muted">
-            Use it as <code className="font-mono">Authorization: Bearer nst_…</code> on <code className="font-mono">/api/public/…</code>.
-            It is read-only and is not accepted by any other NETsync endpoint.
+            {kind === "monitor" ? <>Use it as <code className="font-mono">Authorization: Bearer nsr_…</code> on <code className="font-mono">/api/integration/…</code>.</>
+              : <>Use it as <code className="font-mono">Authorization: Bearer nst_…</code> on <code className="font-mono">/api/public/…</code>.</>}
+            {" "}It is read-only and is not accepted by any other NETsync endpoint.
           </div>
           <div className="flex justify-end"><button className="btn" onClick={onClose}>Done</button></div>
         </div>
@@ -64,7 +66,16 @@ function CreateToken({ onClose }: { onClose: () => void }) {
       <div className="space-y-4">
         <div><label className="label">Name</label>
           <input className="input w-full" autoFocus maxLength={128} value={name} onChange={(e) => setName(e.target.value)}
-            placeholder="Paymenter status page" /></div>
+            placeholder={kind === "monitor" ? "Paymenter admin network page" : "Paymenter status page"} /></div>
+        <div><label className="label">Access</label>
+          <select className="input w-full" value={kind} onChange={(e) => setKind(e.target.value as "public" | "monitor")}>
+            <option value="public">Public dashboards: only dashboards marked Public, no hostnames or IPs</option>
+            <option value="monitor">Monitoring (read-only): devices, problems, busiest ports, events</option>
+          </select>
+          <div className="text-xs text-muted mt-1">
+            {kind === "monitor" ? "For a trusted admin page (e.g. Paymenter → Network). Includes hostnames and device details, never SNMP credentials, IP lists, syslog or users."
+              : "For a public status page on your website."}
+          </div></div>
         <div><label className="label">Expires (optional)</label>
           <input className="input w-full" type="date" value={expires} min={new Date().toISOString().slice(0, 10)}
             onChange={(e) => setExpires(e.target.value)} />
@@ -93,20 +104,21 @@ export default function Tokens() {
 
   return (
     <>
-      <PageHeader title="API tokens" sub="Read-only tokens for the public dashboards API (e.g. a status page on your website)"
+      <PageHeader title="API tokens" sub="Read-only tokens: public dashboards (a status page) or monitoring (a trusted admin page)"
         actions={<button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" className="w-3.5 h-3.5" /> New token</button>} />
       <Page>
         <Card>
           {isLoading ? <Empty>Loading…</Empty> : !data.length ? <Empty>No API tokens yet.</Empty> : (
             <table className="tbl">
               <thead><tr>
-                <th>Name</th><th>Token</th><th className={hideMd}>Created</th><th className={hideSm}>Last used</th>
+                <th>Name</th><th>Access</th><th>Token</th><th className={hideMd}>Created</th><th className={hideSm}>Last used</th>
                 <th className={hideMd}>Expires</th><th>Status</th><th></th>
               </tr></thead>
               <tbody>
                 {data.map((t) => (
                   <tr key={t.id} className={t.status === "active" ? "" : "opacity-60"}>
                     <td className="font-medium text-strong">{t.name}</td>
+                    <td className="text-xs text-fg2">{t.kind === "monitor" ? "Monitoring" : "Public dashboards"}</td>
                     <td className="font-mono text-xs text-fg2">{t.prefix}…</td>
                     <td className={`text-xs text-fg2 ${hideMd}`}>{fmtDateTime(t.created_at)}<div className="text-muted">{t.created_by}</div></td>
                     <td className={`text-xs text-fg2 ${hideSm}`}>{t.last_used_at ? fmtAgo(t.last_used_at) : "never"}</td>
@@ -122,8 +134,9 @@ export default function Tokens() {
           )}
         </Card>
         <p className="text-xs text-muted">
-          Only dashboards marked <span className="text-strong">Public</span> are readable with a token, and responses never include hostnames,
-          IP addresses, SNMP data, syslog, users, comments or check output. See docs/PUBLIC-API.md.
+          Public dashboard tokens read only dashboards marked <span className="text-strong">Public</span>, and responses never include hostnames,
+          IP addresses, SNMP data, syslog, users, comments or check output (docs/PUBLIC-API.md). Monitoring tokens read device status, problems,
+          busiest ports and recent events, never SNMP credentials, IP lists, syslog or users (docs/INTEGRATION-API.md).
         </p>
       </Page>
       {creating && <CreateToken onClose={() => setCreating(false)} />}
