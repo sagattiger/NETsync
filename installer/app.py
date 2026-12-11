@@ -7,6 +7,9 @@ above 1024, at most 3), e.g. the SSH bastion's 2222.
 
 Plugin sources are GitHub repositories, downloaded as a tarball (no git needed) and built with their Dockerfile.
 
+It also runs NETsync's own update (POST /update): scripts/update.sh from the NETsync folder on the host, inside a
+short-lived helper container (git + docker compose) that outlives the containers it recreates, this one included.
+
 Auth: Bearer HMAC-SHA256(NETSYNC_SECRET_KEY, "netsync-installer"), which the API computes the same way.
 """
 
@@ -287,3 +290,76 @@ async def remove(name: str, request: Request, keep_data: bool = True):
 
     await asyncio.to_thread(go)
     return {"ok": True}
+
+
+# ---- NETsync self-update -------------------------------------------------------------------------------------
+
+UPDATER = "netsync-updater"
+UPDATER_IMAGE = "docker:cli"  # docker CLI with the compose plugin; git is added when it starts
+COMPOSE_DIR = "com.docker.compose.project.working_dir"
+COMPOSE_PROJECT = "com.docker.compose.project"
+
+
+def compose_project() -> tuple[str, str]:
+    """The host folder NETsync was started from (docker compose records it on every container) and its project."""
+    labels = me().labels or {}
+    folder, project = labels.get(COMPOSE_DIR), labels.get(COMPOSE_PROJECT)
+    if not folder or not project:
+        raise HTTPException(409, "NETsync was not started with docker compose, so it can't update itself")
+    return folder, project
+
+
+def updater_state() -> dict:
+    try:
+        c = client().containers.get(UPDATER)
+    except NotFound:
+        return {"status": "idle", "log": "", "started": None, "finished": None, "exit_code": None}
+    st = c.attrs.get("State") or {}
+    running = st.get("Running", False)
+    code = None if running else st.get("ExitCode")
+    return {"status": "running" if running else ("done" if code == 0 else "error"),
+            "log": c.logs(tail=300).decode(errors="replace"), "started": st.get("StartedAt"),
+            "finished": None if running else st.get("FinishedAt"), "exit_code": code}
+
+
+def start_update() -> dict:
+    folder, project = compose_project()
+    state = updater_state()
+    if state["status"] == "running":
+        raise HTTPException(409, "an update is already running")
+    with _suppress_notfound():
+        client().containers.get(UPDATER).remove(force=True)
+    try:
+        client().images.get(UPDATER_IMAGE)
+    except ImageNotFound:
+        client().images.pull(UPDATER_IMAGE)
+    _, dns = network_and_dns()
+    # Runs as root (to use the Docker socket); files git writes are handed back to the folder's owner afterwards.
+    script = ("set -e; apk add --no-cache -q git >/dev/null; git config --global --add safe.directory '*'; "
+              "owner=$(stat -c %u:%g .); "
+              "trap 'chown -R \"$owner\" .git; git ls-files -z | xargs -0 chown \"$owner\"' EXIT; sh scripts/update.sh")
+    client().containers.run(
+        UPDATER_IMAGE, ["sh", "-c", script], name=UPDATER, detach=True, working_dir=folder,
+        environment={"COMPOSE_PROJECT_NAME": project}, dns=dns or None,
+        volumes={"/var/run/docker.sock": {"bind": "/var/run/docker.sock", "mode": "rw"},
+                 folder: {"bind": folder, "mode": "rw"}},
+        labels={"netsync.updater": "1"}, log_config={"Type": "json-file", "Config": {"max-size": "5m"}})
+    return updater_state()
+
+
+@app.post("/update")
+async def update(request: Request):
+    check(request)
+    return await asyncio.to_thread(start_update)
+
+
+@app.get("/update")
+async def update_status(request: Request):
+    check(request)
+    state = await asyncio.to_thread(updater_state)
+    try:
+        await asyncio.to_thread(compose_project)
+        state["supported"] = True
+    except HTTPException as e:
+        state["supported"], state["reason"] = False, e.detail
+    return state

@@ -27,7 +27,7 @@ cd /opt/netsync
 cp .env.example .env
 sed -i "s/change-me-db-password/$(openssl rand -hex 16)/; s/change-me-long-random-string/$(openssl rand -hex 32)/" .env
 nano .env    # set NETSYNC_PUBLIC_URL to http://<container-ip>:8080
-export NETSYNC_COMMIT=$(git rev-parse --short HEAD)
+. scripts/version.sh   # version and commit for the About page
 docker compose up -d --build
 docker compose logs api | grep -A1 "initial user"
 ```
@@ -42,19 +42,21 @@ Open `http://<container-ip>:8080`.
 
 ## Updating
 
-`NETSYNC_COMMIT` puts the commit next to the version on the About page (for example `0.2.0 (74f72a0)`), so you can
-see which code is running. Without it the page shows only the version.
+NETsync checks GitHub for new code once an hour. When there is some, admins see a dot on the About icon, and
+**About → Updates** lists the changes with an **Update now** button. That runs `scripts/update.sh` in a short-lived
+helper container: it pulls the code, rebuilds the images one at a time (so a small server doesn't run out of memory)
+and restarts what changed. NETsync is unavailable for about a minute and the page reloads by itself.
+
+From a shell it is the same script:
 
 ```bash
-cd /opt/netsync && git pull && export NETSYNC_COMMIT=$(git rev-parse --short HEAD) && docker compose up -d --build
+cd /opt/netsync && sh scripts/update.sh
 ```
 
-On a small server (4 GB RAM or less) build the images one at a time, so the builds don't push the database into
-swap:
-
-```bash
-cd /opt/netsync && git pull && export NETSYNC_COMMIT=$(git rev-parse --short HEAD) && docker compose build api && docker compose build web && docker compose up -d
-```
+The version counts commits: `0.2.0`, `0.2.1`, ... The first two numbers come from `__version__` in
+`backend/netsync/__init__.py`; changing it to `0.3.0` starts the count again. The About page shows the version and
+the commit, e.g. `0.2.4 (bf51507)`. Builds that skip the script (a plain `docker compose up -d --build`) show just
+`0.2.0` without a commit, and can't check for updates.
 
 ## Database memory
 

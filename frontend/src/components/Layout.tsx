@@ -11,6 +11,7 @@ import { CommandPaletteProvider, useCommandPalette } from "./CommandPalette";
 import { Icon } from "./Icon";
 import { BrandMark, LogoIcon, useApplyBranding } from "./Brand";
 import { Footer } from "./Footer";
+import { useUpdateCheck } from "./Updates";
 import { BackLink, DocumentTitle, TabBar, TabsProvider, TabViews, useTabs } from "./Tabs";
 import { pageRoutes } from "../routes";
 import { useTerminalStatus } from "../pages/TerminalPage";
@@ -108,6 +109,7 @@ function Sidebar({ me, collapsed, onToggle, onNavigate, mobile }: {
   const problems = ov?.unhandled ?? 0; // open, not acknowledged (same as the Home list)
   const isAdmin = me?.role === "admin";
   const staff = !me?.customer; // customer accounts don't get the internal tools
+  const { data: updates } = useUpdateCheck(isAdmin);
 
   const main: NavItem[] = [
     { to: "/", label: "Home", icon: "grid", end: true },
@@ -198,7 +200,11 @@ function Sidebar({ me, collapsed, onToggle, onNavigate, mobile }: {
             <Icon name="sparkles" className="w-[18px] h-[18px]" />
           </Link>
         )}
-        <Link to="/about" onClick={onNavigate} className={tool} title={`About NETsync v${__APP_VERSION__}`}><Icon name="info" className="w-[18px] h-[18px]" /></Link>
+        <Link to="/about" onClick={onNavigate} className={`${tool} relative`}
+          title={updates?.available ? `A NETsync update is available (${updates.behind} new changes)` : `About NETsync v${__APP_VERSION__}`}>
+          <Icon name="info" className="w-[18px] h-[18px]" />
+          {updates?.available && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-accent" />}
+        </Link>
         <Link to="/problems" onClick={onNavigate} className={`${tool} relative`} title="Problems">
           <Icon name="bell" className="w-[18px] h-[18px]" />
           {problems > 0 && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-crit" />}

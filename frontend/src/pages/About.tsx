@@ -8,6 +8,7 @@ import { Card } from "../components/ui";
 import { LogoIcon } from "../components/Brand";
 import { useTheme } from "../theme";
 import { installBlocker, useInstallPrompt } from "../lib/pwa";
+import { UpdatesCard } from "../components/Updates";
 
 /** "0.2.0 (74f72a0)", or just the version when the build had no commit. */
 const versionLabel = (v: string, commit?: string | null) => (commit ? `${v} (${commit})` : v);
@@ -146,6 +147,8 @@ export default function AboutPage() {
             <a href={a.links.api} target="_blank" rel="noopener noreferrer" className="btn"><Icon name="list" className="w-3.5 h-3.5" /> API</a>
           </div>
         </div>
+
+        <UpdatesCard github={a.links.github} />
 
         <div className="grid xl:grid-cols-2 gap-4 items-start">
           <div className="space-y-4">

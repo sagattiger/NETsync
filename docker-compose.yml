@@ -10,7 +10,8 @@ x-backend: &backend
   build:
     context: ./backend
     args:
-      NETSYNC_COMMIT: ${NETSYNC_COMMIT:-}  # set by: export NETSYNC_COMMIT=$(git rev-parse --short HEAD)
+      NETSYNC_VERSION: ${NETSYNC_VERSION:-}  # set by scripts/update.sh (scripts/version.sh)
+      NETSYNC_COMMIT: ${NETSYNC_COMMIT:-}
   image: netsync-backend:latest
   restart: unless-stopped
   dns: *dns
@@ -94,6 +95,7 @@ services:
     build:
       context: ./frontend
       args:
+        NETSYNC_VERSION: ${NETSYNC_VERSION:-}
         NETSYNC_COMMIT: ${NETSYNC_COMMIT:-}
     restart: unless-stopped
     dns: *dns

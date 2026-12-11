@@ -15,6 +15,7 @@ from netsync.models import Role, User
 from netsync.plugins.registry import registry
 from netsync.security import decode_token, hash_password
 from netsync import store, terminal
+from netsync.api import updates
 from netsync.tools import api as tool_api
 
 log = logging.getLogger(__name__)
@@ -48,7 +49,8 @@ def create_app() -> FastAPI:
     api = APIRouter(prefix="/api")
     for r in (auth.router, auth.avatars, devices.router, monitoring.router, admin.router, syslog.router,
               collab.router, dashboards.router, about.router, tokens.router, public.router,
-              probes.router, icons.router, push.router, sites.router, tool_api.router, store.router, terminal.router, integration.router):
+              probes.router, icons.router, push.router, sites.router, tool_api.router, store.router, terminal.router, integration.router,
+              updates.router):
         api.include_router(r)
     for plugin in registry.plugins.values():
         if plugin.router is not None:

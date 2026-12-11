@@ -56,14 +56,15 @@ Metrics go into a TimescaleDB hypertable instead of RRD files. Retention is conf
 git clone https://github.com/sagattiger/NETsync.git
 cd NETsync
 cp .env.example .env        # set POSTGRES_PASSWORD and NETSYNC_SECRET_KEY
-export NETSYNC_COMMIT=$(git rev-parse --short HEAD)   # shown next to the version on the About page
+. scripts/version.sh       # version and commit for the About page
 docker compose up -d --build
 docker compose logs api | grep "initial user"   # one-time admin password
 ```
 
 Open `http://<host>:8080`, log in as `admin`, add a device, and the first discovery runs immediately.
 
-For deploying to a Proxmox LXC container, see [docs/DEPLOY-LXC.md](docs/DEPLOY-LXC.md).
+For deploying to a Proxmox LXC container, see [docs/DEPLOY-LXC.md](docs/DEPLOY-LXC.md). Updating is a button on the
+About page, or `sh scripts/update.sh` ([details](docs/DEPLOY-LXC.md#updating)).
 
 ## Layout
 
