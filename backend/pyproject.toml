@@ -20,6 +20,8 @@ dependencies = [
     "dnspython>=2.6",
     "cryptography>=42",
     "openpyxl>=3.1",
+    "segno>=1.6",
+    "tzdata>=2024.1",  # time zones for reports where the OS has none
 ]
 
 [project.optional-dependencies]

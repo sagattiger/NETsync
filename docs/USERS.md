@@ -45,3 +45,36 @@ staff user sees it; with groups, only admins and staff in those groups. Customer
 
 The live update socket sends the full event to admins only; everyone else gets just the event type, which the UI uses to
 refresh what it shows (through the normal, group-scoped API).
+
+## Two-factor login
+
+Every user can turn on two-factor login in **Profile → Two-factor login**: scan the QR code with an authenticator
+app (Google Authenticator, Microsoft Authenticator, Authy, 1Password…), type a code, and save the eight recovery
+codes. From then on signing in asks for the 6-digit code after the password; a recovery code works instead, once.
+
+It is optional. While it is off, NETsync asks after every sign-in whether to set it up ("Not now" or "Set it up").
+An admin can turn it off for someone who lost their phone (**Users & groups → Edit → Turn off their two-factor
+login**); the 2FA tag in the user list shows who has it on.
+
+## Monthly availability report
+
+**Users & groups → a group → Report**: tick **Email it every month** and NETsync emails the report on the 1st (at
+07:00 server time) for the month before. It goes to the group's members who have an email address plus any extra
+addresses you add. **Preview** shows any of the last 12 months, **Send now** emails it straight away.
+
+The report has the average availability, uptime % per device (from Ping loss or SNMP; probes from their checks), the
+services that were down at some point, and the month's problems with how long each lasted. Scheduled maintenance
+counts neither as down time nor as part of the month.
+
+## Maintenance
+
+**Maintenance** in the menu (operators and admins) schedules planned work for a whole group or picked devices: no
+alerts during it, and it doesn't count against availability. With **Tell the customers** on, customer accounts in
+those devices' groups see a banner in NETsync and get an email with the time, your message and their own devices,
+and another if you cancel it.
+
+## Email
+
+Reports and maintenance emails use the SMTP server in `.env`: `NETSYNC_SMTP_HOST`, `NETSYNC_SMTP_PORT` (587 for
+STARTTLS, 465 for TLS), `NETSYNC_SMTP_USER`, `NETSYNC_SMTP_PASSWORD` and `NETSYNC_SMTP_FROM`. Restart after changing
+them (`docker compose up -d`).

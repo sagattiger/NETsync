@@ -14,6 +14,8 @@ class GroupOut(ORM):
     description: str | None = None
     terminal_access: str = "none"
     home_dashboard_id: int | None = None
+    report_monthly: bool = False
+    report_to: str | None = None
 
 
 class DeviceIn(BaseModel):
@@ -256,6 +258,7 @@ class UserUpdate(BaseModel):
     group_ids: list[int] | None = None
     customer: bool | None = None
     home_dashboard_id: int | None = None
+    reset_2fa: bool | None = None  # admin turns off a user's two-factor login (lost phone)
 
 
 class UserOut(ORM):
@@ -266,6 +269,7 @@ class UserOut(ORM):
     is_active: bool
     customer: bool = False
     home_dashboard_id: int | None = None
+    totp_enabled: bool = False
     groups: list[GroupOut] = []
 
 
@@ -280,6 +284,8 @@ class GroupUpdate(BaseModel):
     description: str | None = None
     terminal_access: str | None = Field(None, pattern="^(none|read|write|full)$")
     home_dashboard_id: int | None = None  # sent as null: no assigned Home
+    report_monthly: bool | None = None
+    report_to: str | None = Field(None, max_length=2000)
 
 
 class SyslogOut(ORM):

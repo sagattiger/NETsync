@@ -65,6 +65,10 @@ async def update_user(user_id: int, body: UserUpdate, session: Session):
         user.password_hash = hash_password(pw)
     if (gids := data.pop("group_ids", None)) is not None:
         user.groups = await _groups(session, gids)
+    if data.pop("reset_2fa", None):
+        from netsync.api.auth import clear_two_factor
+
+        clear_two_factor(user)
     try:
         customer_role(data.get("role", user.role), data.get("customer", user.customer))
     except ValueError as e:
@@ -99,6 +103,8 @@ async def list_groups(user: CurrentUser, session: Session):
     q = select(DeviceGroup).order_by(DeviceGroup.name)
     if user.role != Role.ADMIN:
         q = q.where(DeviceGroup.id.in_([g.id for g in user.groups]))
+        # report recipients are other people's addresses: admins only
+        return [GroupOut.model_validate(g).model_copy(update={"report_to": None}) for g in await session.scalars(q)]
     return list(await session.scalars(q))
 
 
@@ -122,6 +128,13 @@ async def update_group(group_id: int, body: GroupUpdate, session: Session):
         group.home_dashboard_id = home
         if home:
             await ensure_share(session, home, group_id=group.id)
+    if "report_to" in data:
+        from netsync.reports import clean_addresses
+
+        try:
+            group.report_to = clean_addresses(data.pop("report_to") or "") or None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
     for k, v in data.items():
         if v is not None:
             setattr(group, k, v)

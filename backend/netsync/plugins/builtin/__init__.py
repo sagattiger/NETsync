@@ -1,4 +1,4 @@
-from netsync import general, housekeeping, probes
+from netsync import general, housekeeping, probes, reports
 from netsync.tools import builtin as tool_builtin
 from netsync.tools.remote import RemotePluginService
 from netsync.plugins.base import Plugin
@@ -44,6 +44,7 @@ BUILTIN_PLUGINS = [
     crowdsec.plugin,
     ipbook.plugin,
     housekeeping.plugin,
+    reports.plugin,
     general.plugin,
     Plugin(
         name="netsync",

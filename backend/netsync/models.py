@@ -119,6 +119,12 @@ class User(Base):
     # Home page assigned by an admin (wins over the group's and the user's own)
     home_dashboard_id: Mapped[int | None] = mapped_column(
         ForeignKey("dashboards.id", ondelete="SET NULL", use_alter=True, name="fk_users_home_dashboard"))
+    # Two-factor login (netsync/totp.py): the secret (encrypted), on/off, the last time step used (no replays)
+    # and the SHA-256 hashes of the unused recovery codes
+    totp_secret_enc: Mapped[str | None] = mapped_column(Text)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
+    totp_recovery: Mapped[list | None] = mapped_column(JSON)
 
     groups: Mapped[list["DeviceGroup"]] = relationship(secondary=user_groups, lazy="selectin")
 
@@ -134,6 +140,9 @@ class DeviceGroup(Base):
     # Home page assigned by an admin to every member of the group
     home_dashboard_id: Mapped[int | None] = mapped_column(
         ForeignKey("dashboards.id", ondelete="SET NULL", use_alter=True, name="fk_device_groups_home_dashboard"))
+    # Monthly availability report (netsync/reports.py): emailed to the members with an email plus report_to
+    report_monthly: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    report_to: Mapped[str | None] = mapped_column(Text)  # extra addresses, comma separated
 
 
 # --------------------------------------------------------------------------- inventory
@@ -504,6 +513,9 @@ class Downtime(Base):
     end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     comment: Mapped[str | None] = mapped_column(Text)
     author: Mapped[str | None] = mapped_column(String(64))
+    # downtimes scheduled together (one maintenance over several devices) share a batch id
+    batch: Mapped[str | None] = mapped_column(String(32), index=True)
+    notify: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # customers were told
 
 
 class NotificationRule(Base):

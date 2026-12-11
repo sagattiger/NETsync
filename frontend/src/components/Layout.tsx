@@ -12,6 +12,8 @@ import { Icon } from "./Icon";
 import { BrandMark, LogoIcon, useApplyBranding } from "./Brand";
 import { Footer } from "./Footer";
 import { useUpdateCheck } from "./Updates";
+import { TwoFactorPrompt } from "./TwoFactor";
+import { MaintenanceBanner } from "./MaintenanceBanner";
 import { BackLink, DocumentTitle, TabBar, TabsProvider, TabViews, useTabs } from "./Tabs";
 import { pageRoutes } from "../routes";
 import { useTerminalStatus } from "../pages/TerminalPage";
@@ -119,6 +121,7 @@ function Sidebar({ me, collapsed, onToggle, onNavigate, mobile }: {
     { to: "/probes", label: "Probes", icon: "pulse" },
     ...(staff ? [{ to: "/crowdsec", label: "CrowdSec", icon: "shield" }, { to: "/ipbook", label: "IP Book", icon: "network" }] : []),
     { to: "/syslog", label: "Syslog", icon: "list" },
+    ...(staff ? [{ to: "/maintenance", label: "Maintenance", icon: "pause" }] : []),
     ...(staff && terminal?.available ? [{ to: "/terminal", label: "Terminal", icon: "terminal" }] : []),
   ];
   const setup: NavItem[] = [
@@ -332,6 +335,8 @@ function Shell() {
           </div>
         </header>
         <DocumentTitle />
+        {me?.customer && <MaintenanceBanner />}
+        <TwoFactorPrompt />
         {/* page then footer: the footer sits at the bottom even on short pages */}
         <div className="flex flex-col min-h-[calc(100%-3.5rem)]">
           <TabViews>{pageRoutes}</TabViews>

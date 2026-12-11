@@ -115,6 +115,12 @@ ADDED_COLUMNS = {
     "device_groups": [
         "terminal_access VARCHAR(8) NOT NULL DEFAULT 'none'",
         "home_dashboard_id INTEGER REFERENCES dashboards(id) ON DELETE SET NULL",
+        "report_monthly BOOLEAN NOT NULL DEFAULT false",
+        "report_to TEXT",
+    ],
+    "downtimes": [
+        "batch VARCHAR(32)",
+        "notify BOOLEAN NOT NULL DEFAULT false",
     ],
     "remote_plugins": [
         "store JSON",
@@ -159,6 +165,10 @@ ADDED_COLUMNS = {
         "password_changed_at TIMESTAMPTZ",
         "customer BOOLEAN NOT NULL DEFAULT false",
         "home_dashboard_id INTEGER REFERENCES dashboards(id) ON DELETE SET NULL",
+        "totp_secret_enc TEXT",
+        "totp_enabled BOOLEAN NOT NULL DEFAULT false",
+        "totp_last_step BIGINT",
+        "totp_recovery JSON",
     ],
 }
 

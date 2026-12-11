@@ -9,8 +9,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import undefer
 
+from netsync import totp
 from netsync.api.deps import CurrentUser, Session
 from netsync.models import User
+from netsync.probing.secrets import decrypt, encrypt
 from netsync.security import create_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -69,6 +71,7 @@ def chart_preferences(value: Any) -> dict[str, Any]:
 class LoginIn(BaseModel):
     username: str
     password: str
+    code: str | None = None  # authenticator code or recovery code, when two-factor login is on
 
 
 class MeOut(BaseModel):
@@ -87,6 +90,7 @@ class MeOut(BaseModel):
     created_at: datetime
     last_login: datetime | None
     password_changed_at: datetime | None
+    totp_enabled: bool = False
 
 
 class ProfileIn(BaseModel):
@@ -118,6 +122,7 @@ def me_out(user: User) -> MeOut:
         groups=[g.name for g in user.groups],
         preferences=user.preferences or {}, avatar_url=avatar_url(user), created_at=user.created_at,
         last_login=user.last_login, password_changed_at=user.password_changed_at,
+        totp_enabled=bool(user.totp_enabled),
     )
 
 
@@ -133,11 +138,98 @@ async def login(body: LoginIn, session: Session, request: Request):
     if not user or not user.is_active or not verify_password(body.password, user.password_hash):
         await general.login_failed(body.username, ip)
         raise HTTPException(401, "Invalid username or password")
+    recovery_left = None
+    if user.totp_enabled:
+        if not (body.code or "").strip():
+            return {"totp_required": True}  # the password was right: ask for the code next
+        secret = decrypt(user.totp_secret_enc).get("secret", "")
+        if step := totp.verify(secret, body.code, user.totp_last_step):
+            user.totp_last_step = step
+        elif (left := totp.use_recovery(user.totp_recovery, body.code)) is not None:
+            user.totp_recovery, recovery_left = left, len(left)
+        else:
+            await general.login_failed(body.username, ip)
+            raise HTTPException(401, "Wrong code")
     await general.login_ok(body.username, ip)
     user.last_login = datetime.now(UTC)
     await session.commit()
     hours = (await general.get()).get("session_hours")
-    return {"token": create_token(user.id, float(hours) * 60 if hours else None)}
+    # suggest_2fa: the UI offers to turn on two-factor login after every sign-in until the user does
+    return {"token": create_token(user.id, float(hours) * 60 if hours else None),
+            "suggest_2fa": not user.totp_enabled, "recovery_left": recovery_left}
+
+
+# --------------------------------------------------------------------------- two-factor login
+
+class PasswordCheck(BaseModel):
+    password: str
+
+
+class CodeIn(BaseModel):
+    code: str
+
+
+@router.get("/2fa")
+async def two_factor(user: CurrentUser):
+    return {"enabled": bool(user.totp_enabled), "recovery_left": len(user.totp_recovery or []) if user.totp_enabled else 0}
+
+
+@router.post("/2fa/setup")
+async def two_factor_setup(body: PasswordCheck, user: CurrentUser, session: Session):
+    """A new secret to scan; nothing changes for sign-in until /2fa/enable confirms a code from it."""
+    if user.totp_enabled:
+        raise HTTPException(400, "Two-factor login is already on")
+    if not verify_password(body.password, user.password_hash):
+        raise HTTPException(400, "Password is wrong")
+    u = await session.get(User, user.id)
+    secret = totp.new_secret()
+    u.totp_secret_enc = encrypt({"secret": secret})
+    await session.commit()
+    uri = totp.otpauth_uri(secret, u.username)
+    return {"secret": secret, "uri": uri, "qr": totp.qr_svg(uri)}
+
+
+@router.post("/2fa/enable")
+async def two_factor_enable(body: CodeIn, user: CurrentUser, session: Session):
+    u = await session.get(User, user.id)
+    secret = decrypt(u.totp_secret_enc).get("secret") if u.totp_secret_enc else None
+    if u.totp_enabled or not secret:
+        raise HTTPException(400, "Start the setup first")
+    step = totp.verify(secret, body.code)
+    if not step:
+        raise HTTPException(400, "That code doesn't match. Check the phone's clock and try the next code.")
+    codes = totp.new_recovery_codes()
+    u.totp_enabled, u.totp_last_step = True, step
+    u.totp_recovery = [totp.hash_recovery(c) for c in codes]
+    await session.commit()
+    return {"recovery_codes": codes}
+
+
+@router.post("/2fa/recovery")
+async def two_factor_new_recovery(body: PasswordCheck, user: CurrentUser, session: Session):
+    if not user.totp_enabled:
+        raise HTTPException(400, "Two-factor login is off")
+    if not verify_password(body.password, user.password_hash):
+        raise HTTPException(400, "Password is wrong")
+    u = await session.get(User, user.id)
+    codes = totp.new_recovery_codes()
+    u.totp_recovery = [totp.hash_recovery(c) for c in codes]
+    await session.commit()
+    return {"recovery_codes": codes}
+
+
+@router.post("/2fa/disable")
+async def two_factor_disable(body: PasswordCheck, user: CurrentUser, session: Session):
+    if not verify_password(body.password, user.password_hash):
+        raise HTTPException(400, "Password is wrong")
+    u = await session.get(User, user.id)
+    clear_two_factor(u)
+    await session.commit()
+    return {"ok": True}
+
+
+def clear_two_factor(u: User) -> None:
+    u.totp_enabled, u.totp_secret_enc, u.totp_last_step, u.totp_recovery = False, None, None, None
 
 
 @router.get("/me", response_model=MeOut)

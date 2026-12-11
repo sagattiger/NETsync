@@ -17,6 +17,7 @@ import TerminalPage from "./pages/TerminalPage";
 import TerminalSetup from "./pages/TerminalSetup";
 import { AppearanceSettings, ChartSettings, GeneralSettings, SettingsShell } from "./pages/Settings";
 import Sites from "./pages/Sites";
+import Maintenance from "./pages/Maintenance";
 import Probes from "./pages/Probes";
 import ProbePage from "./pages/ProbePage";
 import CrowdSec from "./pages/CrowdSec";
@@ -42,6 +43,7 @@ export const pageRoutes = (
     <Route path="/ipbook" element={<IpBook />} />
     <Route path="/ipbook/:networkId" element={<IpBook />} />
     <Route path="/syslog" element={<Syslog />} />
+    <Route path="/maintenance" element={<Maintenance />} />
     <Route path="/setup/rules" element={<SettingsShell><Rules /></SettingsShell>} />
     <Route path="/setup/notifications" element={<Notifications />} />
     <Route path="/setup/users" element={<SettingsShell><Users /></SettingsShell>} />

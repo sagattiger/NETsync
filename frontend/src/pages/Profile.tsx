@@ -5,6 +5,7 @@ import { Avatar } from "../components/Avatar";
 import { Icon } from "../components/Icon";
 import { Page, PageHeader } from "../components/Layout";
 import { Segmented } from "../components/ui";
+import { TwoFactorSettings } from "../components/TwoFactor";
 import { ThemeChoice, useTheme } from "../theme";
 
 const AVATAR_SIZE = 256;
@@ -236,6 +237,12 @@ export default function Profile() {
               <p className="text-xs text-muted">At least 8 characters. Longer passphrases with mixed characters are stronger.</p>
             </form>
           </Section>
+
+          <div id="two-factor">
+            <Section icon="shield" title="Two-factor login" sub="A code from your phone as well as the password">
+              <TwoFactorSettings />
+            </Section>
+          </div>
 
           <Section icon="check" title="Account" sub="Managed by an administrator">
             <Row label="Username"><span className="text-sm text-fg font-mono">{me.username}</span></Row>
