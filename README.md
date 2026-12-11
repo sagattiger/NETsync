@@ -56,6 +56,7 @@ Metrics go into a TimescaleDB hypertable instead of RRD files. Retention is conf
 git clone https://github.com/sagattiger/NETsync.git
 cd NETsync
 cp .env.example .env        # set POSTGRES_PASSWORD and NETSYNC_SECRET_KEY
+export NETSYNC_COMMIT=$(git rev-parse --short HEAD)   # shown next to the version on the About page
 docker compose up -d --build
 docker compose logs api | grep "initial user"   # one-time admin password
 ```

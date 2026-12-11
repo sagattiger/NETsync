@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI, WebSocket, WebSocketDisconnect
 from sqlalchemy import func, select
 
-from netsync import __version__
+from netsync import __commit__, __version__
 from netsync.access import ws_payload
 from netsync.alerting import EVENTS_CHANNEL, redis
 from netsync.api import about, admin, auth, collab, dashboards, devices, icons, integration, monitoring, probes, public, push, sites, syslog, tokens
@@ -56,7 +56,7 @@ def create_app() -> FastAPI:
 
     @api.get("/health")
     async def health():
-        return {"status": "ok", "version": __version__}
+        return {"status": "ok", "version": __version__, "commit": __commit__ or None}
 
     app.include_router(api)
 

@@ -11,7 +11,7 @@ from importlib.metadata import PackageNotFoundError, version
 from fastapi import APIRouter
 from sqlalchemy import func, select, text
 
-from netsync import __version__
+from netsync import __commit__, __version__
 from netsync.alerting import redis
 from netsync.api.deps import CurrentUser, Session
 from netsync.config import get_settings
@@ -123,7 +123,7 @@ async def scalar(session, sql: str, **params):
 @router.get("/about")
 async def about(user: CurrentUser, session: Session):
     if user.role != Role.ADMIN:  # hosts, versions and counts are for admins; others see the product and version
-        return {"product": "NETsync", "version": __version__, "links": {"docs": f"{REPO}#readme"}, "limited": True}
+        return {"product": "NETsync", "version": __version__, "commit": __commit__ or None, "links": {"docs": f"{REPO}#readme"}, "limited": True}
     day_ago = datetime.now(UTC) - timedelta(days=1)
 
     async def count(model, *where):
@@ -155,6 +155,7 @@ async def about(user: CurrentUser, session: Session):
     return {
         "product": "NETsync",
         "version": __version__,
+        "commit": __commit__ or None,
         "links": {
             "github": REPO,
             "docs": f"{REPO}#readme",

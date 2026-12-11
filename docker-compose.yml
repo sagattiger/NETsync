@@ -7,7 +7,10 @@ x-dns: &dns
   - 10.128.100.105
 
 x-backend: &backend
-  build: ./backend
+  build:
+    context: ./backend
+    args:
+      NETSYNC_COMMIT: ${NETSYNC_COMMIT:-}  # set by: export NETSYNC_COMMIT=$(git rev-parse --short HEAD)
   image: netsync-backend:latest
   restart: unless-stopped
   dns: *dns
@@ -88,7 +91,10 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
 
   web:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        NETSYNC_COMMIT: ${NETSYNC_COMMIT:-}
     restart: unless-stopped
     dns: *dns
     depends_on: [api]

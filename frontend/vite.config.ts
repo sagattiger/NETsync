@@ -10,6 +10,7 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __APP_DEPS__: JSON.stringify({ ...pkg.dependencies, vite: pkg.devDependencies.vite, tailwindcss: pkg.devDependencies.tailwindcss }),
+    __APP_COMMIT__: JSON.stringify((process.env.NETSYNC_COMMIT ?? "").trim().slice(0, 12)),
     __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
   },
   server: {

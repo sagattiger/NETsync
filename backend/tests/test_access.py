@@ -102,4 +102,4 @@ async def test_about_is_short_for_non_admins():
     from netsync.api.about import about
 
     r = await about(STAFF, session=None)
-    assert r["limited"] and set(r) == {"product", "version", "links", "limited"}
+    assert r["limited"] and set(r) == {"product", "version", "commit", "links", "limited"}

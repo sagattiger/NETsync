@@ -9,8 +9,11 @@ import { LogoIcon } from "../components/Brand";
 import { useTheme } from "../theme";
 import { installBlocker, useInstallPrompt } from "../lib/pwa";
 
+/** "0.2.0 (74f72a0)", or just the version when the build had no commit. */
+const versionLabel = (v: string, commit?: string | null) => (commit ? `${v} (${commit})` : v);
+
 interface About {
-  product: string; version: string; limited?: boolean; // non-admins: product and version only
+  product: string; version: string; commit?: string | null; limited?: boolean; // non-admins: product and version only
   links: Record<"github" | "docs" | "plugins" | "deploy" | "issues" | "api", string>;
   runtime: {
     python: string; platform: string; kernel: string; arch: string; os: string | null; container: string | null;
@@ -110,7 +113,7 @@ export default function AboutPage() {
           <LogoIcon className="w-14 h-14" />
           <div>
             <div className="text-2xl font-semibold text-strong tracking-tight">{a.product}</div>
-            <div className="text-sm text-muted">Version {a.version} · SNMP network monitoring</div>
+            <div className="text-sm text-muted">Version {versionLabel(a.version, a.commit)} · SNMP network monitoring</div>
           </div>
         </div>
       </Page>
@@ -132,7 +135,7 @@ export default function AboutPage() {
             <LogoIcon className="w-14 h-14" />
             <div>
               <div className="text-2xl font-semibold text-strong tracking-tight">{a.product}</div>
-              <div className="text-sm text-muted">Version {a.version} · SNMP network monitoring with a local AI coworker</div>
+              <div className="text-sm text-muted">Version {a.version}{a.commit && <> (<a href={`${a.links.github}/commit/${a.commit}`} target="_blank" rel="noopener noreferrer" className="font-mono hover:underline">{a.commit}</a>)</>} · SNMP network monitoring with a local AI coworker</div>
               <div className="text-xs text-muted mt-1">API up {fmtDuration(r.api_uptime_seconds)} · UI built {fmtDateTime(__BUILD_TIME__)}</div>
             </div>
           </div>
@@ -148,7 +151,7 @@ export default function AboutPage() {
           <div className="space-y-4">
             <Card title="Version information">
               <KV rows={[
-                ["NETsync", `${a.version} (UI ${__APP_VERSION__})`],
+                ["NETsync", `${versionLabel(a.version, a.commit)} · UI ${versionLabel(__APP_VERSION__, __APP_COMMIT__)}`],
                 ["OS", `${r.os ?? "-"} · Linux ${r.kernel} [${r.arch}]`],
                 ["Runs in", r.container ?? "host"],
                 ["Python", r.python],
@@ -299,7 +302,7 @@ export default function AboutPage() {
             <KV mono rows={Object.entries(a.packages).map(([k, v]) => [k, v ?? "not installed"])} />
           </Card>
           <Card title="Frontend packages">
-            <KV mono rows={[["netsync-web", __APP_VERSION__], ...Object.entries(__APP_DEPS__).map(([k, v]) => [k, v] as [string, string])]} />
+            <KV mono rows={[["netsync-web", versionLabel(__APP_VERSION__, __APP_COMMIT__)], ...Object.entries(__APP_DEPS__).map(([k, v]) => [k, v] as [string, string])]} />
           </Card>
         </div>
 

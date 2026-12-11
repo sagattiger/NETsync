@@ -27,6 +27,7 @@ cd /opt/netsync
 cp .env.example .env
 sed -i "s/change-me-db-password/$(openssl rand -hex 16)/; s/change-me-long-random-string/$(openssl rand -hex 32)/" .env
 nano .env    # set NETSYNC_PUBLIC_URL to http://<container-ip>:8080
+export NETSYNC_COMMIT=$(git rev-parse --short HEAD)
 docker compose up -d --build
 docker compose logs api | grep -A1 "initial user"
 ```
@@ -41,15 +42,18 @@ Open `http://<container-ip>:8080`.
 
 ## Updating
 
+`NETSYNC_COMMIT` puts the commit next to the version on the About page (for example `0.2.0 (74f72a0)`), so you can
+see which code is running. Without it the page shows only the version.
+
 ```bash
-cd /opt/netsync && git pull && docker compose up -d --build
+cd /opt/netsync && git pull && export NETSYNC_COMMIT=$(git rev-parse --short HEAD) && docker compose up -d --build
 ```
 
 On a small server (4 GB RAM or less) build the images one at a time, so the builds don't push the database into
 swap:
 
 ```bash
-cd /opt/netsync && git pull && docker compose build api && docker compose build web && docker compose up -d
+cd /opt/netsync && git pull && export NETSYNC_COMMIT=$(git rev-parse --short HEAD) && docker compose build api && docker compose build web && docker compose up -d
 ```
 
 ## Database memory
