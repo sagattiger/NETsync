@@ -7,16 +7,23 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from netsync.api.deps import CurrentUser, Session, require
+from netsync import terminal
+from netsync.access import customer_role
+from netsync.api.dashboards import ensure_share
+from netsync.api.deps import CurrentUser, Session, StaffUser, require
 from netsync.api.schemas import GroupIn, GroupOut, GroupUpdate, UserIn, UserOut, UserUpdate
-from netsync.models import DeviceGroup, Node, PluginSetting, Role, User
+from netsync.models import Dashboard, DeviceGroup, Node, PluginSetting, Role, User
 from netsync.plugins import settings as plugin_settings
 from netsync.plugins.registry import registry
-from netsync import terminal
 from netsync.security import hash_password
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["admin"])
+
+
+async def _check_dashboard(session, dashboard_id: int | None) -> None:
+    if dashboard_id is not None and not await session.get(Dashboard, dashboard_id):
+        raise HTTPException(400, "That dashboard doesn't exist")
 
 
 async def _groups(session, ids: list[int]) -> list[DeviceGroup]:
@@ -32,9 +39,18 @@ async def list_users(session: Session):
 async def add_user(body: UserIn, session: Session):
     if await session.scalar(select(User.id).where(User.username == body.username)):
         raise HTTPException(409, "User exists")
-    user = User(username=body.username, email=body.email, role=body.role,
+    try:
+        role = customer_role(body.role, body.customer)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    await _check_dashboard(session, body.home_dashboard_id)
+    user = User(username=body.username, email=body.email, role=role, customer=body.customer,
+                home_dashboard_id=body.home_dashboard_id,
                 password_hash=hash_password(body.password), groups=await _groups(session, body.group_ids))
     session.add(user)
+    await session.flush()
+    if user.home_dashboard_id:
+        await ensure_share(session, user.home_dashboard_id, user_id=user.id)
     await session.commit()
     return user
 
@@ -49,9 +65,17 @@ async def update_user(user_id: int, body: UserUpdate, session: Session):
         user.password_hash = hash_password(pw)
     if (gids := data.pop("group_ids", None)) is not None:
         user.groups = await _groups(session, gids)
+    try:
+        customer_role(data.get("role", user.role), data.get("customer", user.customer))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    if "home_dashboard_id" in data:
+        await _check_dashboard(session, data["home_dashboard_id"])
     was_active = user.is_active
     for k, v in data.items():
         setattr(user, k, v)
+    if data.get("home_dashboard_id"):
+        await ensure_share(session, data["home_dashboard_id"], user_id=user.id)
     await session.commit()
     if was_active and not user.is_active:
         await terminal.user_gone(user)
@@ -91,7 +115,14 @@ async def update_group(group_id: int, body: GroupUpdate, session: Session):
     group = await session.get(DeviceGroup, group_id)
     if not group:
         raise HTTPException(404)
-    for k, v in body.model_dump(exclude_unset=True).items():
+    data = body.model_dump(exclude_unset=True)
+    if "home_dashboard_id" in data:
+        home = data.pop("home_dashboard_id")
+        await _check_dashboard(session, home)
+        group.home_dashboard_id = home
+        if home:
+            await ensure_share(session, home, group_id=group.id)
+    for k, v in data.items():
         if v is not None:
             setattr(group, k, v)
     await session.commit()
@@ -177,7 +208,7 @@ async def save_plugin_settings(name: str, body: PluginSettingsIn, session: Sessi
 
 
 @router.get("/nodes")
-async def nodes(user: CurrentUser, session: Session):
+async def nodes(user: StaffUser, session: Session):
     return [
         {"id": n.id, "name": n.name, "is_local": n.is_local, "last_seen": n.last_seen, "version": n.version}
         for n in await session.scalars(select(Node).order_by(Node.name))

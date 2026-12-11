@@ -159,6 +159,7 @@ export default function DashboardView({ home }: { home?: Dashboard } = {}) {
       const saved = await api<Dashboard>(`/dashboards/${id}`, { method: "PUT", body: {
         name: draft.name, description: draft.description, shared: draft.shared, widgets: draft.widgets,
         public: draft.public, public_name: draft.public_name,
+        share_user_ids: draft.share_user_ids, share_group_ids: draft.share_group_ids,
       } });
       qc.setQueryData(["dashboard", id], saved);
       if (home) qc.setQueryData(["dashboard", "home"], saved);
@@ -194,16 +195,18 @@ export default function DashboardView({ home }: { home?: Dashboard } = {}) {
         <div className="px-4 sm:px-8 pt-3 flex flex-wrap items-center justify-end gap-2">
           {editing ? (
             <>
-              <span className="text-xs text-muted mr-auto">Customizing your Home page: add, remove, move, resize or edit widgets.</span>
-              <button className="btn" onClick={resetHome}><Icon name="refresh" className="w-3.5 h-3.5" /> Reset to default</button>
+              <span className="text-xs text-muted mr-auto">{dash.assigned
+                ? `Editing “${dash.name}”, the Home page assigned to you: everyone it is assigned to sees the changes.`
+                : "Customizing your Home page: add, remove, move, resize or edit widgets."}</span>
+              {!dash.assigned && <button className="btn" onClick={resetHome}><Icon name="refresh" className="w-3.5 h-3.5" /> Reset to default</button>}
               <button className="btn" onClick={() => setDraft(null)}>Cancel</button>
               <button className="btn btn-primary" onClick={save} disabled={saving}><Icon name="check" className="w-3.5 h-3.5" /> {saving ? "Saving…" : "Save"}</button>
             </>
-          ) : (
+          ) : dash.can_edit ? (
             <button className="btn h-8" onClick={() => setDraft(structuredClone(dash))} title="Add, remove, resize or edit the Home page widgets">
               <Icon name="edit" className="w-3.5 h-3.5" /> Customize
             </button>
-          )}
+          ) : null}
         </div>
       ) : (
       <PageHeader back={{ to: "/dashboards", label: "Dashboards" }}
@@ -257,7 +260,8 @@ export default function DashboardView({ home }: { home?: Dashboard } = {}) {
       )}
       {settings && draft && (
         <DashboardForm initial={draft} onClose={() => setSettings(false)}
-          onSaved={(d) => { setDraft({ ...draft, name: d.name, description: d.description, shared: d.shared, public: d.public, public_name: d.public_name }); setSettings(false); }} />
+          onSaved={(d) => { setDraft({ ...draft, name: d.name, description: d.description, shared: d.shared, public: d.public, public_name: d.public_name,
+            share_user_ids: d.share_user_ids, share_group_ids: d.share_group_ids }); setSettings(false); }} />
       )}
     </>
   );

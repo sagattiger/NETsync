@@ -17,8 +17,21 @@ from netsync.api.deps import CurrentUser, Session
 from netsync.config import get_settings
 from netsync.db import HYPERTABLES
 from netsync.models import (
-    AIJob, Component, Dashboard, Device, DeviceNote, EventComment, Node, Probe, RemotePlugin, Service, StateChange,
-    SyslogMessage, TerminalSession, User,
+    AIJob,
+    Component,
+    Dashboard,
+    Device,
+    DeviceNote,
+    EventComment,
+    Node,
+    Probe,
+    RemotePlugin,
+    Role,
+    Service,
+    StateChange,
+    SyslogMessage,
+    TerminalSession,
+    User,
 )
 from netsync.plugins.registry import registry
 
@@ -109,6 +122,8 @@ async def scalar(session, sql: str, **params):
 
 @router.get("/about")
 async def about(user: CurrentUser, session: Session):
+    if user.role != Role.ADMIN:  # hosts, versions and counts are for admins; others see the product and version
+        return {"product": "NETsync", "version": __version__, "links": {"docs": f"{REPO}#readme"}, "limited": True}
     day_ago = datetime.now(UTC) - timedelta(days=1)
 
     async def count(model, *where):

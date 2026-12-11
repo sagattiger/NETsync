@@ -7,7 +7,7 @@ from sqlalchemy import and_, func, or_, select
 
 from netsync import notify_rules
 from netsync.api.collab import author_avatars, comment_out
-from netsync.api.deps import CurrentUser, Session, device_scope, get_device_for, require
+from netsync.api.deps import CurrentUser, Session, StaffUser, device_scope, get_device_for, require
 from netsync.api.schemas import (
     AckIn,
     DowntimeIn,
@@ -220,12 +220,12 @@ async def delete_downtime(downtime_id: int, session: Session, user=require(Role.
 # --------------------------------------------------------------------------- threshold rules
 
 @router.get("/rules", response_model=list[RuleOut])
-async def list_rules(user: CurrentUser, session: Session):
+async def list_rules(user: StaffUser, session: Session):
     return list(await session.scalars(select(ThresholdRule).order_by(ThresholdRule.check, ThresholdRule.priority)))
 
 
 @router.get("/rules/defaults")
-async def rule_defaults(user: CurrentUser):
+async def rule_defaults(user: StaffUser):
     return {k: v.__dict__ for k, v in engine.DEFAULT_LEVELS.items()}
 
 

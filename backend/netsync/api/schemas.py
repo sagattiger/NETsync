@@ -13,6 +13,7 @@ class GroupOut(ORM):
     name: str
     description: str | None = None
     terminal_access: str = "none"
+    home_dashboard_id: int | None = None
 
 
 class DeviceIn(BaseModel):
@@ -243,6 +244,8 @@ class UserIn(BaseModel):
     email: str | None = None
     role: str = Field("viewer", pattern="^(admin|operator|viewer)$")
     group_ids: list[int] = []
+    customer: bool = False
+    home_dashboard_id: int | None = None
 
 
 class UserUpdate(BaseModel):
@@ -251,6 +254,8 @@ class UserUpdate(BaseModel):
     role: str | None = Field(None, pattern="^(admin|operator|viewer)$")
     is_active: bool | None = None
     group_ids: list[int] | None = None
+    customer: bool | None = None
+    home_dashboard_id: int | None = None
 
 
 class UserOut(ORM):
@@ -259,6 +264,8 @@ class UserOut(ORM):
     email: str | None
     role: str
     is_active: bool
+    customer: bool = False
+    home_dashboard_id: int | None = None
     groups: list[GroupOut] = []
 
 
@@ -272,6 +279,7 @@ class GroupUpdate(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=64)
     description: str | None = None
     terminal_access: str | None = Field(None, pattern="^(none|read|write|full)$")
+    home_dashboard_id: int | None = None  # sent as null: no assigned Home
 
 
 class SyslogOut(ORM):

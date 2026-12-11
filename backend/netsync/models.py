@@ -75,6 +75,14 @@ user_groups = Table(
     Column("group_id", ForeignKey("device_groups.id", ondelete="CASCADE"), primary_key=True),
 )
 
+# IP books assigned to device groups: staff outside those groups don't see them (no groups = all staff)
+ipbook_book_groups = Table(
+    "ipbook_book_groups",
+    Base.metadata,
+    Column("book_id", ForeignKey("ipbook_books.id", ondelete="CASCADE"), primary_key=True),
+    Column("group_id", ForeignKey("device_groups.id", ondelete="CASCADE"), primary_key=True),
+)
+
 device_group_members = Table(
     "device_group_members",
     Base.metadata,
@@ -106,6 +114,11 @@ class User(Base):
     avatar_version: Mapped[int] = mapped_column(Integer, default=0)
     last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A customer is a viewer kept out of internal modules (netsync/access.py)
+    customer: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Home page assigned by an admin (wins over the group's and the user's own)
+    home_dashboard_id: Mapped[int | None] = mapped_column(
+        ForeignKey("dashboards.id", ondelete="SET NULL", use_alter=True, name="fk_users_home_dashboard"))
 
     groups: Mapped[list["DeviceGroup"]] = relationship(secondary=user_groups, lazy="selectin")
 
@@ -118,6 +131,9 @@ class DeviceGroup(Base):
     description: Mapped[str | None] = mapped_column(Text)
     # what members get in the SSH terminal on the group's devices: none | read | write | full
     terminal_access: Mapped[str] = mapped_column(String(8), default="none", server_default="none")
+    # Home page assigned by an admin to every member of the group
+    home_dashboard_id: Mapped[int | None] = mapped_column(
+        ForeignKey("dashboards.id", ondelete="SET NULL", use_alter=True, name="fk_device_groups_home_dashboard"))
 
 
 # --------------------------------------------------------------------------- inventory
@@ -443,6 +459,18 @@ class Dashboard(Base):
     home: Mapped[bool] = mapped_column(Boolean, default=False)  # the owner's Home page (not listed with dashboards)
     created_at: Mapped[datetime] = utcnow_col()
     updated_at: Mapped[datetime] = utcnow_col()
+
+
+class DashboardShare(Base):
+    """A dashboard shared with one user or one device group (exactly one of the two is set)."""
+
+    __tablename__ = "dashboard_shares"
+    __table_args__ = (UniqueConstraint("dashboard_id", "user_id", "group_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dashboard_id: Mapped[int] = mapped_column(ForeignKey("dashboards.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("device_groups.id", ondelete="CASCADE"))
 
 
 # --------------------------------------------------------------------------- rules / alerting

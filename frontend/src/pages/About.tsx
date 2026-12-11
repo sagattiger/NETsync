@@ -10,7 +10,7 @@ import { useTheme } from "../theme";
 import { installBlocker, useInstallPrompt } from "../lib/pwa";
 
 interface About {
-  product: string; version: string;
+  product: string; version: string; limited?: boolean; // non-admins: product and version only
   links: Record<"github" | "docs" | "plugins" | "deploy" | "issues" | "api", string>;
   runtime: {
     python: string; platform: string; kernel: string; arch: string; os: string | null; container: string | null;
@@ -102,6 +102,20 @@ export default function AboutPage() {
   const { data: a } = useQuery({ queryKey: ["about"], queryFn: () => api<About>("/about"), refetchInterval: 60_000 });
   const [copied, setCopied] = useState(false);
   if (!a) return null;
+  if (a.limited) return (
+    <>
+      <PageHeader title="About" sub="NETsync" />
+      <Page>
+        <div className="card p-6 flex items-center gap-4">
+          <LogoIcon className="w-14 h-14" />
+          <div>
+            <div className="text-2xl font-semibold text-strong tracking-tight">{a.product}</div>
+            <div className="text-sm text-muted">Version {a.version} · SNMP network monitoring</div>
+          </div>
+        </div>
+      </Page>
+    </>
+  );
   const c = a.counts;
   const r = a.runtime;
   const mode = theme === "dark" ? "dark" : "light";

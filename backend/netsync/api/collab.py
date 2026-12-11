@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, select
 
-from netsync.api.deps import CurrentUser, Session, device_scope, get_device_for, require
+from netsync.api.deps import CurrentUser, Session, StaffUser, device_scope, get_device_for, require
 from netsync.models import Device, DeviceNote, EventComment, Role, Service, StateChange, User
 
 router = APIRouter(tags=["collaboration"])
@@ -90,7 +90,7 @@ async def comments_for(session, device_ids: list[int] | None = None, pinned_only
 
 
 @router.post("/devices/{device_id}/events/comments")
-async def add_comment(device_id: int, body: CommentIn, user: CurrentUser, session: Session):
+async def add_comment(device_id: int, body: CommentIn, user: StaffUser, session: Session):
     """Any user who can see the device may comment; pinning needs operator rights."""
     await get_device_for(session, user, device_id)
     if body.pinned and user.role == Role.VIEWER:
@@ -133,7 +133,7 @@ async def _own_comment(session, user: User, comment_id: int) -> EventComment:
 
 
 @router.patch("/events/comments/{comment_id}")
-async def update_comment(comment_id: int, body: CommentUpdate, user: CurrentUser, session: Session):
+async def update_comment(comment_id: int, body: CommentUpdate, user: StaffUser, session: Session):
     c = await _own_comment(session, user, comment_id)
     if body.body is not None:
         if c.author_id != user.id and user.role != Role.ADMIN:
@@ -149,7 +149,7 @@ async def update_comment(comment_id: int, body: CommentUpdate, user: CurrentUser
 
 
 @router.delete("/events/comments/{comment_id}")
-async def delete_comment(comment_id: int, user: CurrentUser, session: Session):
+async def delete_comment(comment_id: int, user: StaffUser, session: Session):
     c = await _own_comment(session, user, comment_id)
     if c.author_id != user.id and user.role != Role.ADMIN:
         raise HTTPException(403, "You can only delete your own comments")

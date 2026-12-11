@@ -58,7 +58,7 @@ export interface Preferences {
 
 export interface Me {
   id: number; username: string; email: string | null; full_name: string | null; phone: string | null;
-  job_title: string | null; timezone: string | null; role: string; groups: string[];
+  job_title: string | null; timezone: string | null; role: string; customer?: boolean; groups: string[];
   preferences: Preferences; avatar_url: string | null;
   created_at: string; last_login: string | null; password_changed_at: string | null;
 }
@@ -157,6 +157,8 @@ export interface Dashboard {
   id: number; name: string; description: string | null; owner: string; owner_id: number | null;
   shared: boolean; public: boolean; public_name: string | null;
   widgets: Widget[]; created_at: string; updated_at: string; can_edit: boolean;
+  share_user_ids?: number[]; share_group_ids?: number[]; // admins only: who else sees it
+  assigned?: boolean; // a Home page an admin set for this user
 }
 
 export function fmtDuration(sec: number | null | undefined): string {

@@ -114,6 +114,7 @@ ADDED_COLUMNS = {
     ],
     "device_groups": [
         "terminal_access VARCHAR(8) NOT NULL DEFAULT 'none'",
+        "home_dashboard_id INTEGER REFERENCES dashboards(id) ON DELETE SET NULL",
     ],
     "remote_plugins": [
         "store JSON",
@@ -156,6 +157,8 @@ ADDED_COLUMNS = {
         "avatar_version INTEGER NOT NULL DEFAULT 0",
         "last_login TIMESTAMPTZ",
         "password_changed_at TIMESTAMPTZ",
+        "customer BOOLEAN NOT NULL DEFAULT false",
+        "home_dashboard_id INTEGER REFERENCES dashboards(id) ON DELETE SET NULL",
     ],
 }
 

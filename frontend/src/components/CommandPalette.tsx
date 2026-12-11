@@ -52,8 +52,10 @@ function Palette({ initial, onClose }: { initial: string; onClose: () => void })
     const go = (path: string) => () => { nav(path); onClose(); };
     const pages: Item[] = [
       ["Overview", "/", "grid"], ["Dashboards", "/dashboards", "palette"], ["Problems", "/problems", "alert"],
-      ["Devices", "/devices", "server"], ["Probes", "/probes", "pulse"], ["Syslog", "/syslog", "list"], ["Threshold rules", "/setup/rules", "sliders"],
-      ["Plugins & nodes", "/setup/plugins", "puzzle"], ["Profile & settings", "/profile", "user"], ["About", "/about", "info"],
+      ["Devices", "/devices", "server"], ["Probes", "/probes", "pulse"], ["Syslog", "/syslog", "list"],
+      ...(me?.customer ? [] : [["Threshold rules", "/setup/rules", "sliders"], ["Plugins & nodes", "/setup/plugins", "puzzle"],
+        ["IP Book", "/ipbook", "network"]]),
+      ["Profile & settings", "/profile", "user"], ["About", "/about", "info"],
       ...(me?.role === "admin" ? [["Notifications", "/setup/notifications", "bell"], ["Users & groups", "/setup/users", "users"],
         ["AI assistant settings", "/setup/plugins?configure=ai", "sparkles"], ["API tokens", "/settings/general/api-tokens", "lock"]] : []),
     ].map(([label, path, icon]) => ({ id: `p:${path}`, group: "Go to", label, icon, path, run: go(path) }));

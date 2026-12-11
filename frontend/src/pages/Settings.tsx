@@ -13,18 +13,18 @@ import { TimeChart } from "../components/MetricChart";
 import { Card, LevelBar, StateBadge } from "../components/ui";
 import { CHART_DEFAULTS, ChartPrefs, PALETTES, PaletteName, seriesPalette } from "../lib/chartTheme";
 
-interface SettingsTab { to: string; label: string; icon: string; admin?: boolean; active: (path: string, search: string) => boolean }
+interface SettingsTab { to: string; label: string; icon: string; admin?: boolean; staff?: boolean; active: (path: string, search: string) => boolean }
 
 export const SETTINGS_TABS: SettingsTab[] = [
   { to: "/settings/general/branding", label: "General", icon: "gear", admin: true, active: (p) => p.startsWith("/settings/general") },
   { to: "/settings/charts", label: "Charts", icon: "palette", active: (p) => p === "/settings" || p === "/settings/charts" },
   { to: "/settings/appearance", label: "Appearance", icon: "sliders", active: (p) => p === "/settings/appearance" },
   { to: "/settings/sites", label: "Sites", icon: "globe", active: (p) => p === "/settings/sites" },
-  { to: "/setup/rules", label: "Threshold rules", icon: "sliders", active: (p) => p === "/setup/rules" },
+  { to: "/setup/rules", label: "Threshold rules", icon: "sliders", staff: true, active: (p) => p === "/setup/rules" },
   { to: "/setup/users", label: "Users & groups", icon: "users", admin: true, active: (p) => p === "/setup/users" },
   { to: "/setup/terminal", label: "Terminal access", icon: "lock", admin: true, active: (p) => p === "/setup/terminal" },
-  { to: "/setup/ai-tools", label: "AI tools & MCP", icon: "terminal", active: (p) => p === "/setup/ai-tools" },
-  { to: "/setup/plugins", label: "Plugins & nodes", icon: "puzzle", active: (p) => p === "/setup/plugins" },
+  { to: "/setup/ai-tools", label: "AI tools & MCP", icon: "terminal", staff: true, active: (p) => p === "/setup/ai-tools" },
+  { to: "/setup/plugins", label: "Plugins & nodes", icon: "puzzle", staff: true, active: (p) => p === "/setup/plugins" },
 ];
 
 export const isSettingsPath = (path: string) =>
@@ -36,7 +36,7 @@ const useMeQuery = () => useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/a
 export function SettingsShell({ children }: { children: ReactNode }) {
   const { pathname, search } = useLocation();
   const me = useMeQuery().data;
-  const tabs = SETTINGS_TABS.filter((t) => !t.admin || me?.role === "admin");
+  const tabs = SETTINGS_TABS.filter((t) => (!t.admin || me?.role === "admin") && (!t.staff || !me?.customer));
   return (
     <>
       <div className="px-4 sm:px-8 pt-3">

@@ -7,6 +7,7 @@ export interface Column {
 export interface Book {
   id: number; kind: "ip" | "service"; title: string; heading: string | null; description: string | null; icon: string | null;
   cidr: string | null; vlan: string | null; gateway: string | null; dns: string | null; alert_when_down: boolean; scan: boolean; position: number;
+  group_ids?: number[]; // admins only: the device groups whose staff see it (none = all staff)
 }
 export interface Counts { size: number; used: number; available: number; reserved: number }
 export interface BookSummary extends Book { counts?: Counts; entries?: number }

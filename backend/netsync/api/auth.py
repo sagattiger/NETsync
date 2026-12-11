@@ -80,6 +80,7 @@ class MeOut(BaseModel):
     job_title: str | None
     timezone: str | None
     role: str
+    customer: bool = False
     groups: list[str]
     preferences: dict[str, Any]
     avatar_url: str | None
@@ -113,7 +114,8 @@ def avatar_url(user: User) -> str | None:
 def me_out(user: User) -> MeOut:
     return MeOut(
         id=user.id, username=user.username, email=user.email, full_name=user.full_name, phone=user.phone,
-        job_title=user.job_title, timezone=user.timezone, role=user.role, groups=[g.name for g in user.groups],
+        job_title=user.job_title, timezone=user.timezone, role=user.role, customer=bool(user.customer),
+        groups=[g.name for g in user.groups],
         preferences=user.preferences or {}, avatar_url=avatar_url(user), created_at=user.created_at,
         last_login=user.last_login, password_changed_at=user.password_changed_at,
     )

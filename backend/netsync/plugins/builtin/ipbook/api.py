@@ -12,16 +12,28 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, insert, select
 
+from netsync.access import book_visible
 from netsync.alerting import redis
-from netsync.api.deps import CurrentUser, Session, require
-from netsync.models import Device, IpbAddress, IpbBook, IpbColumn, IpbReveal, IpbRow, Role, real_device
+from netsync.api.deps import CurrentUser, Session, require, staff_only
+from netsync.models import (
+    Device,
+    DeviceGroup,
+    IpbAddress,
+    IpbBook,
+    IpbColumn,
+    IpbReveal,
+    IpbRow,
+    Role,
+    ipbook_book_groups,
+    real_device,
+)
 from netsync.plugins.builtin.ipbook import addrlogic, health, importer, netlogic
 from netsync.plugins.builtin.ipbook import columns as colmod
 from netsync.plugins.builtin.ipbook.values import apply_edit, public_row, reveal, seal, search_matches, unseal
 
-router = APIRouter()
+router = APIRouter(dependencies=[staff_only])  # never for customer accounts
 NET_FIELDS = ("id", "cidr", "title", "description", "icon", "vlan", "gateway", "dns", "alert_when_down")
 BOOK_FIELDS = ("id", "kind", "title", "heading", "description", "icon", "cidr", "vlan", "gateway", "dns",
                "alert_when_down", "scan", "position")
@@ -201,7 +213,34 @@ async def _row_for(session, user, row_id: int) -> IpbRow:
     row = await session.get(IpbRow, row_id)
     if row is None or not can_see(row, user.role):
         raise HTTPException(404, "Entry not found")
+    if not book_visible((await book_groups(session)).get(row.book_id, set()), user):
+        raise HTTPException(404, "Entry not found")
     return row
+
+
+async def book_groups(session) -> dict[int, set[int]]:
+    """{book id: the device groups it is assigned to} (books without groups are missing: all staff see them)."""
+    out: dict[int, set[int]] = {}
+    for book_id, group_id in await session.execute(select(ipbook_book_groups.c.book_id, ipbook_book_groups.c.group_id)):
+        out.setdefault(book_id, set()).add(group_id)
+    return out
+
+
+async def _visible_book(session, user, book_id: int) -> IpbBook:
+    """A book this user may open; 404 (not 403) for one assigned to groups they're not in."""
+    book = await _book(session, book_id)
+    if not book_visible((await book_groups(session)).get(book.id, set()), user):
+        raise HTTPException(404, "Book not found")
+    return book
+
+
+async def _set_book_groups(session, book: IpbBook, ids: list[int] | None) -> None:
+    if ids is None:
+        return
+    valid = set(await session.scalars(select(DeviceGroup.id).where(DeviceGroup.id.in_(ids)))) if ids else set()
+    await session.execute(delete(ipbook_book_groups).where(ipbook_book_groups.c.book_id == book.id))
+    if valid:
+        await session.execute(insert(ipbook_book_groups), [{"book_id": book.id, "group_id": g} for g in sorted(valid)])
 
 
 # ------------------------------------------------------------------------------- reads
@@ -212,7 +251,9 @@ async def overview(session: Session, user: CurrentUser):
     """Every book (IP books with how they're used, service books with their entry count) and the columns."""
     cols, ip_cols_ = await _columns(session, "service"), await _columns(session, "ip")
     await session.commit()  # seeded columns
-    books = list(await session.scalars(select(IpbBook).order_by(IpbBook.kind, IpbBook.position, IpbBook.id)))
+    groups = await book_groups(session)
+    books = [b for b in await session.scalars(select(IpbBook).order_by(IpbBook.kind, IpbBook.position, IpbBook.id))
+             if book_visible(groups.get(b.id, set()), user)]
     states = await health.read(redis())
     stored: dict[int, dict] = {}
     for a in await session.scalars(select(IpbAddress)):
@@ -221,6 +262,7 @@ async def overview(session: Session, user: CurrentUser):
     out = []
     for b in books:
         item = book_out(b)
+        item["group_ids"] = sorted(groups.get(b.id, set())) if _admin(user) else []
         if b.kind == "ip":
             item["counts"] = ip_book_view(b, stored.get(b.id, {}), states)["counts"]
         else:
@@ -238,7 +280,7 @@ async def _book(session, book_id: int) -> IpbBook:
 
 @router.get("/books/{book_id}")
 async def book_view(book_id: int, session: Session, user: CurrentUser):
-    book = await _book(session, book_id)
+    book = await _visible_book(session, user, book_id)
     states = await health.read(redis())
     if book.kind == "ip":
         stored = {a.ip: a for a in await session.scalars(select(IpbAddress).where(IpbAddress.book_id == book.id))}
@@ -262,11 +304,13 @@ async def search(q: str, session: Session, user: CurrentUser):
     view = network_view(None, nets, rows, cols, _admin(user), await health.read(redis()), device_ips, row_devices,
                         datetime.now(UTC))
     ip_cols = colmod.ip_keys(cols)
-    books = {b.id: b for b in await session.scalars(select(IpbBook))}
+    groups = await book_groups(session)
+    books = {b.id: b for b in await session.scalars(select(IpbBook)) if book_visible(groups.get(b.id, set()), user)}
     book_of = {r.id: r.book_id for r in rows}
-    found = [{**r, "book_id": book_of[r["id"]]} for r in view["rows"] if search_matches(r, q, ip_cols)]
+    found = [{**r, "book_id": book_of[r["id"]]} for r in view["rows"]
+             if book_of[r["id"]] in books and search_matches(r, q, ip_cols)]
     addresses = []
-    for a in await session.scalars(select(IpbAddress)):
+    for a in await session.scalars(select(IpbAddress).where(IpbAddress.book_id.in_(list(books) or [0]))):
         pub = {"values": {"ip": a.ip, **(a.values or {})}}
         if search_matches(pub, q, {"ip", "addr_private_ip"}):
             b = books.get(a.book_id)
@@ -289,6 +333,7 @@ class BookIn(BaseModel):
     dns: str | None = None
     alert_when_down: bool = False
     scan: bool = True
+    group_ids: list[int] | None = None  # device groups whose staff see it; [] = all staff; omitted = keep
 
 
 @router.post("/books", dependencies=[require(Role.ADMIN)])
@@ -302,6 +347,8 @@ async def add_book(body: BookIn, session: Session):
     last = await session.scalar(select(IpbBook.position).where(IpbBook.kind == body.kind).order_by(IpbBook.position.desc()))
     book = IpbBook(kind=body.kind, position=(last or 0) + 1, **fields)
     session.add(book)
+    await session.flush()
+    await _set_book_groups(session, book, body.group_ids)
     await session.commit()
     return book_out(book)
 
@@ -316,6 +363,7 @@ async def update_book(book_id: int, body: BookIn, session: Session):
     for k, v in fields.items():
         if k != "cidr":
             setattr(book, k, v)
+    await _set_book_groups(session, book, body.group_ids)
     await session.commit()
     return book_out(book)
 
@@ -364,7 +412,7 @@ async def update_address(book_id: int, ip: str, body: AddressIn, session: Sessio
 
 @router.post("/books/{book_id}/addresses/{ip}/ping")
 async def ping_address(book_id: int, ip: str, session: Session, user: CurrentUser):
-    book = await _book(session, book_id)
+    book = await _visible_book(session, user, book_id)
     if book.kind != "ip" or not addrlogic.books_for(ip, [book]):
         raise HTTPException(404, "Address not in this book")
     _rate_limit(user.username)
@@ -383,7 +431,7 @@ class PingIn(BaseModel):
 @router.post("/books/{book_id}/ping")
 async def ping_addresses(book_id: int, body: PingIn, session: Session, user: CurrentUser):
     """Ping the chosen addresses of an IP book now (up to 256); their health on the sheet is updated too."""
-    book = await _book(session, book_id)
+    book = await _visible_book(session, user, book_id)
     if book.kind != "ip":
         raise HTTPException(400, "Only IP books have addresses to ping")
     ips = sorted({ip.strip() for ip in body.ips if addrlogic.books_for(ip.strip(), [book])})

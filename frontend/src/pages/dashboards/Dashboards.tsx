@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api, Dashboard, fmtAgo, Me } from "../../api";
+import { api, Dashboard, fmtAgo, Group, Me } from "../../api";
 import { Icon } from "../../components/Icon";
 import { Page, PageHeader } from "../../components/Layout";
 import { Empty, Modal } from "../../components/ui";
 
 export function DashboardForm({ initial, onClose, onSaved }: {
-  initial?: Pick<Dashboard, "name" | "description" | "shared" | "public" | "public_name">;
+  initial?: Pick<Dashboard, "name" | "description" | "shared" | "public" | "public_name" | "share_user_ids" | "share_group_ids">;
   onClose: () => void; onSaved: (d: Dashboard) => void;
 }) {
   const { data: me } = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/auth/me") });
@@ -18,7 +18,12 @@ export function DashboardForm({ initial, onClose, onSaved }: {
   const [isPublic, setPublic] = useState(initial?.public ?? false);
   const [publicName, setPublicName] = useState(initial?.public_name ?? "");
   const [error, setError] = useState("");
-  const pub = isAdmin ? { public: isPublic, public_name: publicName.trim() || null } : {};
+  const [shareUsers, setShareUsers] = useState<number[]>(initial?.share_user_ids ?? []);
+  const [shareGroups, setShareGroups] = useState<number[]>(initial?.share_group_ids ?? []);
+  const { data: users = [] } = useQuery({ queryKey: ["users"], queryFn: () => api<{ id: number; username: string; customer?: boolean }[]>("/users"), enabled: isAdmin });
+  const { data: groups = [] } = useQuery({ queryKey: ["groups"], queryFn: () => api<Group[]>("/groups"), enabled: isAdmin });
+  const pub = isAdmin ? { public: isPublic, public_name: publicName.trim() || null, share_user_ids: shareUsers, share_group_ids: shareGroups } : {};
+  const toggle = (list: number[], id: number, on: boolean) => (on ? [...list, id] : list.filter((x) => x !== id));
   return (
     <Modal title={initial ? "Dashboard settings" : "New dashboard"} onClose={onClose}>
       <form className="space-y-4" onSubmit={async (e) => {
@@ -34,9 +39,31 @@ export function DashboardForm({ initial, onClose, onSaved }: {
           <input className="input w-full" value={description} onChange={(e) => setDescription(e.target.value)} /></div>
         <label className="flex items-center gap-2.5 text-sm text-fg cursor-pointer select-none">
           <input type="checkbox" className="accent-accent" checked={shared} onChange={(e) => setShared(e.target.checked)} />
-          Share with all users
-          <span className="text-xs text-muted">(they still only see devices they have access to)</span>
+          Share with all staff
+          <span className="text-xs text-muted">(not customers; everyone still only sees devices they have access to)</span>
         </label>
+        {isAdmin && (groups.length > 0 || users.length > 0) && (
+          <div className="rounded-xl border border-line p-3 space-y-2">
+            <div className="text-sm text-strong font-medium">Also share with</div>
+            {groups.length > 0 && <div className="flex flex-wrap gap-1.5">
+              {groups.map((g) => (
+                <label key={g.id} className="btn h-7 text-xs cursor-pointer">
+                  <input type="checkbox" checked={shareGroups.includes(g.id)} onChange={(e) => setShareGroups(toggle(shareGroups, g.id, e.target.checked))} />
+                  <Icon name="users" className="w-3 h-3" /> {g.name}
+                </label>
+              ))}
+            </div>}
+            {users.length > 0 && <div className="flex flex-wrap gap-1.5">
+              {users.filter((u) => u.id !== me?.id).map((u) => (
+                <label key={u.id} className="btn h-7 text-xs cursor-pointer">
+                  <input type="checkbox" checked={shareUsers.includes(u.id)} onChange={(e) => setShareUsers(toggle(shareUsers, u.id, e.target.checked))} />
+                  {u.username}{u.customer && <span className="text-xxs text-accent">customer</span>}
+                </label>
+              ))}
+            </div>}
+            <div className="text-xs text-muted">Use this to give a customer or a group a dashboard of their own.</div>
+          </div>
+        )}
         {isAdmin && (
           <div className="rounded-xl border border-line p-3 space-y-3">
             <label className="flex items-start gap-2.5 text-sm text-fg cursor-pointer select-none">

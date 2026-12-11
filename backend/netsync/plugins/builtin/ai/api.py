@@ -10,7 +10,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, func, select
 
-from netsync.api.deps import CurrentUser, Session, device_scope, get_device_for, require
+from netsync.access import is_customer
+from netsync.api.deps import CurrentUser, Session, StaffUser, device_scope, get_device_for, require
 from netsync.models import (
     AIJob,
     ChatConversation,
@@ -43,7 +44,7 @@ def job_out(j: AIJob) -> dict:
 @router.get("/status")
 async def status(user: CurrentUser, session: Session):
     enabled, cfg = await plugin_settings.get_settings(session, plugin())
-    on = enabled and bool(cfg.get("base_url")) and bool(cfg.get("model"))
+    on = enabled and bool(cfg.get("base_url")) and bool(cfg.get("model")) and not is_customer(user)
     return {"enabled": on, "model": cfg.get("model") or None, "chat": on and bool(cfg.get("chat_enabled", True)),
             "chat_model": cfg.get("chat_model") or cfg.get("model") or None,
             "mention": (cfg.get("mention_name") or "netwatcher").strip().lstrip("@") if on else None}
@@ -98,7 +99,7 @@ class AskIn(BaseModel):
 
 
 @router.post("/ask")
-async def ask(body: AskIn, user: CurrentUser, session: Session):
+async def ask(body: AskIn, user: StaffUser, session: Session):
     enabled, cfg = await plugin_settings.get_settings(session, plugin())
     if not enabled or not cfg.get("base_url") or not cfg.get("model"):
         raise HTTPException(400, "The AI assistant is not enabled or not configured")
@@ -159,12 +160,12 @@ async def _job_for(session, user, job_id: int) -> AIJob:
 
 
 @router.get("/jobs/{job_id}")
-async def get_job(job_id: int, user: CurrentUser, session: Session):
+async def get_job(job_id: int, user: StaffUser, session: Session):
     return job_out(await _job_for(session, user, job_id))
 
 
 @router.get("/jobs")
-async def recent_jobs(user: CurrentUser, session: Session, limit: int = 50):
+async def recent_jobs(user: StaffUser, session: Session, limit: int = 50):
     """Admin overview of recent AI activity (settings dialog)."""
     if user.role != Role.ADMIN:
         raise HTTPException(403)
@@ -183,7 +184,7 @@ def _excerpt(markdown: str, limit: int = 220) -> str:
 
 
 @router.get("/insights")
-async def insights(user: CurrentUser, session: Session, limit: int = 12):
+async def insights(user: StaffUser, session: Session, limit: int = 12):
     """Latest AI explanations of events the user can see (Home carousel)."""
     q = (
         select(AIJob, Device.hostname, Service.name, StateChange.new_state)
@@ -232,28 +233,28 @@ async def _conversation(session, user, conv_id: int) -> ChatConversation:
 
 
 @router.get("/chat/conversations")
-async def chat_conversations(user: CurrentUser, session: Session, limit: int = 50):
+async def chat_conversations(user: StaffUser, session: Session, limit: int = 50):
     rows = await session.scalars(select(ChatConversation).where(ChatConversation.user_id == user.id)
                                  .order_by(ChatConversation.updated_at.desc()).limit(min(limit, 200)))
     return [conv_out(c) for c in rows]
 
 
 @router.get("/chat/conversations/{conv_id}")
-async def chat_conversation(conv_id: int, user: CurrentUser, session: Session):
+async def chat_conversation(conv_id: int, user: StaffUser, session: Session):
     conv = await _conversation(session, user, conv_id)
     rows = await session.scalars(select(ChatMessage).where(ChatMessage.conversation_id == conv.id).order_by(ChatMessage.id))
     return {**conv_out(conv), "messages": [msg_out(m) for m in rows], "busy": chat.busy(user.id)}
 
 
 @router.delete("/chat/conversations/{conv_id}")
-async def delete_chat(conv_id: int, user: CurrentUser, session: Session):
+async def delete_chat(conv_id: int, user: StaffUser, session: Session):
     await session.delete(await _conversation(session, user, conv_id))
     await session.commit()
     return {"ok": True}
 
 
 @router.post("/chat")
-async def chat_send(body: ChatIn, user: CurrentUser, session: Session):
+async def chat_send(body: ChatIn, user: StaffUser, session: Session):
     enabled, cfg = await plugin_settings.get_settings(session, plugin())
     if not enabled or not cfg.get("base_url") or not (cfg.get("chat_model") or cfg.get("model")):
         raise HTTPException(400, "The AI assistant is not enabled or has no model (Setup → AI assistant)")

@@ -7,6 +7,7 @@ from fastapi import APIRouter, FastAPI, WebSocket, WebSocketDisconnect
 from sqlalchemy import func, select
 
 from netsync import __version__
+from netsync.access import ws_payload
 from netsync.alerting import EVENTS_CHANNEL, redis
 from netsync.api import about, admin, auth, collab, dashboards, devices, icons, integration, monitoring, probes, public, push, sites, syslog, tokens
 from netsync.db import SessionLocal, init_db
@@ -61,8 +62,13 @@ def create_app() -> FastAPI:
 
     @app.websocket("/api/ws")
     async def events(ws: WebSocket, token: str):
-        """Live state changes for the UI. Auth via ?token=<jwt>."""
-        if decode_token(token) is None:
+        """Live state changes for the UI. Auth via ?token=<jwt>. Non-admins only get each event's type."""
+        user_id = decode_token(token)
+        async with SessionLocal() as session:
+            user = await session.get(User, user_id) if user_id else None
+            if user is not None:
+                session.expunge(user)
+        if user is None or not user.is_active:
             await ws.close(code=4401)
             return
         await ws.accept()
@@ -72,7 +78,7 @@ def create_app() -> FastAPI:
             while True:
                 msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
                 if msg:
-                    await ws.send_text(msg["data"])
+                    await ws.send_text(ws_payload(msg["data"], user))
                 else:
                     await asyncio.sleep(0.1)
         except (WebSocketDisconnect, RuntimeError):

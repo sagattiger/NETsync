@@ -107,6 +107,7 @@ function Sidebar({ me, collapsed, onToggle, onNavigate, mobile }: {
   const { data: ov } = useQuery({ queryKey: ["overview"], queryFn: () => api<Overview>("/overview"), refetchInterval: 30_000 });
   const problems = ov?.unhandled ?? 0; // open, not acknowledged (same as the Home list)
   const isAdmin = me?.role === "admin";
+  const staff = !me?.customer; // customer accounts don't get the internal tools
 
   const main: NavItem[] = [
     { to: "/", label: "Home", icon: "grid", end: true },
@@ -114,10 +115,9 @@ function Sidebar({ me, collapsed, onToggle, onNavigate, mobile }: {
     { to: "/problems", label: "Problems", icon: "alert", badge: problems },
     { to: "/devices", label: "Devices", icon: "server" },
     { to: "/probes", label: "Probes", icon: "pulse" },
-    { to: "/crowdsec", label: "CrowdSec", icon: "shield" },
-    { to: "/ipbook", label: "IP Book", icon: "network" },
+    ...(staff ? [{ to: "/crowdsec", label: "CrowdSec", icon: "shield" }, { to: "/ipbook", label: "IP Book", icon: "network" }] : []),
     { to: "/syslog", label: "Syslog", icon: "list" },
-    ...(terminal?.available ? [{ to: "/terminal", label: "Terminal", icon: "terminal" }] : []),
+    ...(staff && terminal?.available ? [{ to: "/terminal", label: "Terminal", icon: "terminal" }] : []),
   ];
   const setup: NavItem[] = [
     { to: "/setup/notifications", label: "Notifications", icon: "bell", admin: true },

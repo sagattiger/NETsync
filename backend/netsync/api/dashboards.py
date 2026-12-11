@@ -5,10 +5,13 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import or_, select
+from sqlalchemy import delete, select
 
-from netsync.api.deps import CurrentUser, Session
-from netsync.models import Dashboard, Role, User
+from netsync.access import assigned_home_id, dashboard_visible, is_admin, is_customer
+from netsync.api.deps import CurrentUser, Session, require
+from netsync.models import Dashboard, DashboardShare, Device, DeviceGroup, Role, User, device_group_members
+
+FROM_GROUP_MAX = 24  # device widgets in a dashboard built from a group
 
 router = APIRouter(prefix="/dashboards", tags=["dashboards"])
 
@@ -171,20 +174,65 @@ class DashboardIn(BaseModel):
     public: bool | None = None
     public_name: str | None = Field(None, max_length=128)
     widgets: list[Widget] = Field(default_factory=list, max_length=MAX_WIDGETS)
+    # Shared with these users and groups too (admins only); omitted -> keep the current shares
+    share_user_ids: list[int] | None = Field(None, max_length=500)
+    share_group_ids: list[int] | None = Field(None, max_length=500)
 
 
-def out(d: Dashboard, user: User) -> dict:
+async def shares_of(session, ids: list[int]) -> dict[int, tuple[set[int], set[int]]]:
+    """{dashboard id: (user ids, group ids)} it is shared with."""
+    out: dict[int, tuple[set[int], set[int]]] = {i: (set(), set()) for i in ids}
+    if ids:
+        for s in await session.scalars(select(DashboardShare).where(DashboardShare.dashboard_id.in_(ids))):
+            if s.user_id:
+                out[s.dashboard_id][0].add(s.user_id)
+            if s.group_id:
+                out[s.dashboard_id][1].add(s.group_id)
+    return out
+
+
+async def ensure_share(session, dashboard_id: int, user_id: int | None = None, group_id: int | None = None) -> None:
+    """Share a dashboard with one user or group, once (an assigned Home must be readable by who gets it)."""
+    by_user = DashboardShare.user_id.is_(None) if user_id is None else DashboardShare.user_id == user_id
+    by_group = DashboardShare.group_id.is_(None) if group_id is None else DashboardShare.group_id == group_id
+    q = select(DashboardShare.id).where(DashboardShare.dashboard_id == dashboard_id, by_user, by_group)
+    if not await session.scalar(q):
+        session.add(DashboardShare(dashboard_id=dashboard_id, user_id=user_id, group_id=group_id))
+        await session.flush()
+
+
+async def _set_shares(session, d: Dashboard, body: DashboardIn, user: User) -> None:
+    """Admins set who else a dashboard is shared with; for everyone else the lists are ignored."""
+    if not is_admin(user) or (body.share_user_ids is None and body.share_group_ids is None):
+        return
+    current_users, current_groups = (await shares_of(session, [d.id]))[d.id]
+    users = set(body.share_user_ids) if body.share_user_ids is not None else current_users
+    groups = set(body.share_group_ids) if body.share_group_ids is not None else current_groups
+    users &= set(await session.scalars(select(User.id).where(User.id.in_(users)))) if users else set()
+    groups &= set(await session.scalars(select(DeviceGroup.id).where(DeviceGroup.id.in_(groups)))) if groups else set()
+    await session.execute(delete(DashboardShare).where(DashboardShare.dashboard_id == d.id))
+    session.add_all([DashboardShare(dashboard_id=d.id, user_id=u) for u in sorted(users)] +
+                    [DashboardShare(dashboard_id=d.id, group_id=g) for g in sorted(groups)])
+
+
+def out(d: Dashboard, user: User, shares: tuple[set[int], set[int]] | None = None, assigned: bool = False) -> dict:
+    users, groups = shares or (set(), set())
     return {
         "id": d.id, "name": d.name, "description": d.description, "owner": d.owner, "owner_id": d.owner_id,
         "shared": d.shared, "public": bool(d.public), "public_name": d.public_name, "widgets": d.widgets,
         "created_at": d.created_at, "updated_at": d.updated_at, "home": bool(d.home),
         "can_edit": d.owner_id == user.id or user.role == Role.ADMIN,
+        # who else sees it: only admins are told (it names other users and groups)
+        "share_user_ids": sorted(users) if is_admin(user) else [],
+        "share_group_ids": sorted(groups) if is_admin(user) else [],
+        "assigned": assigned,  # a Home page an admin set for this user (read-only for them)
     }
 
 
 async def _get(session, user: User, dashboard_id: int, edit: bool = False) -> Dashboard:
     d = await session.get(Dashboard, dashboard_id)
-    if not d or not (d.shared or d.owner_id == user.id or user.role == Role.ADMIN):
+    shares = (await shares_of(session, [dashboard_id]))[dashboard_id] if d else (set(), set())
+    if not d or not dashboard_visible(d, *shares, user):
         raise HTTPException(404, "Dashboard not found")
     if edit and d.owner_id != user.id and user.role != Role.ADMIN:
         raise HTTPException(403, "Only the owner can change this dashboard")
@@ -220,26 +268,43 @@ for _w in HOME_WIDGETS:
     _w.update(device_id=None, component_id=None, preset=None)
 
 
+def home_widgets(user: User) -> list[dict]:
+    """The default Home; customers don't get the AI insights (the AI assistant is not for them)."""
+    return [dict(w) for w in HOME_WIDGETS if not (is_customer(user) and w["type"] == "insights")]
+
+
 async def home_of(session, user: User) -> Dashboard:
     d = await session.scalar(select(Dashboard).where(Dashboard.owner_id == user.id, Dashboard.home.is_(True)).limit(1))
     if d is None:
         d = Dashboard(name="Home", owner_id=user.id, owner=user.username, shared=False, public=False, home=True,
-                      widgets=[dict(w) for w in HOME_WIDGETS])
+                      widgets=home_widgets(user))
         session.add(d)
         await session.commit()
     return d
 
 
+async def assigned_home(session, user: User) -> Dashboard | None:
+    """The Home an admin assigned to the user or their group, if it still exists."""
+    did = assigned_home_id(user)
+    return await session.get(Dashboard, did) if did else None
+
+
 @router.get("/home")
 async def get_home(user: CurrentUser, session: Session):
-    """The user's Home page: a dashboard of its own, created with the default widgets the first time."""
+    """The Home page: the one an admin assigned (user, then group), else the user's own, created with the default
+    widgets the first time."""
+    d = await assigned_home(session, user)
+    if d is not None:
+        return out(d, user, assigned=d.owner_id != user.id)
     return out(await home_of(session, user), user)
 
 
 @router.post("/home/reset")
 async def reset_home(user: CurrentUser, session: Session):
+    if await assigned_home(session, user) is not None:
+        raise HTTPException(403, "Your Home page is set by an admin")
     d = await home_of(session, user)
-    d.widgets = [dict(w) for w in HOME_WIDGETS]
+    d.widgets = home_widgets(user)
     d.updated_at = datetime.now(UTC)
     await session.commit()
     return out(d, user)
@@ -247,10 +312,9 @@ async def reset_home(user: CurrentUser, session: Session):
 
 @router.get("")
 async def list_dashboards(user: CurrentUser, session: Session):
-    q = select(Dashboard).where(Dashboard.home.is_not(True)).order_by(Dashboard.name)
-    if user.role != Role.ADMIN:
-        q = q.where(or_(Dashboard.owner_id == user.id, Dashboard.shared.is_(True)))
-    return [out(d, user) for d in await session.scalars(q)]
+    rows = list(await session.scalars(select(Dashboard).where(Dashboard.home.is_not(True)).order_by(Dashboard.name)))
+    shares = await shares_of(session, [d.id for d in rows])
+    return [out(d, user, shares[d.id]) for d in rows if dashboard_visible(d, *shares[d.id], user)]
 
 
 @router.post("")
@@ -259,13 +323,47 @@ async def create_dashboard(body: DashboardIn, user: CurrentUser, session: Sessio
                   widgets=[dump_widget(w) for w in body.widgets], owner_id=user.id, owner=user.username)
     _apply_public(d, body, user)
     session.add(d)
+    await session.flush()
+    await _set_shares(session, d, body, user)
     await session.commit()
-    return out(d, user)
+    return out(d, user, (await shares_of(session, [d.id]))[d.id])
+
+
+class FromGroupIn(BaseModel):
+    home: bool = False  # also make it the group's Home page
+
+
+@router.post("/from-group/{group_id}")
+async def from_group(group_id: int, body: FromGroupIn, session: Session, user=require(Role.ADMIN)):
+    """A starting dashboard for a group: its problems, then one device widget per device (the first 24 by name),
+    shared with the group, optionally its Home page."""
+    group = await session.get(DeviceGroup, group_id)
+    if group is None:
+        raise HTTPException(404, "Group not found")
+    devices = list(await session.scalars(
+        select(Device).join(device_group_members, device_group_members.c.device_id == Device.id)
+        .where(device_group_members.c.group_id == group_id).order_by(Device.hostname)))
+    widgets = [Widget(id="problems", type="problems", title="Problems", size="l", cols=12)]
+    widgets += [Widget(id=f"d{dv.id}", type="device", title=dv.sys_name or dv.hostname, size="s", cols=4, device_id=dv.id)
+                for dv in devices[:FROM_GROUP_MAX]]
+    note = f"Built from the group {group.name}."
+    if len(devices) > FROM_GROUP_MAX:
+        note += f" Only the first {FROM_GROUP_MAX} of its {len(devices)} devices were added."
+    d = Dashboard(name=group.name[:128], description=note, shared=False, public=False,
+                  widgets=[dump_widget(w) for w in widgets], owner_id=user.id, owner=user.username)
+    session.add(d)
+    await session.flush()
+    await ensure_share(session, d.id, group_id=group.id)
+    if body.home:
+        group.home_dashboard_id = d.id
+    await session.commit()
+    return out(d, user, (await shares_of(session, [d.id]))[d.id])
 
 
 @router.get("/{dashboard_id}")
 async def get_dashboard(dashboard_id: int, user: CurrentUser, session: Session):
-    return out(await _get(session, user, dashboard_id), user)
+    d = await _get(session, user, dashboard_id)
+    return out(d, user, (await shares_of(session, [d.id]))[d.id])
 
 
 @router.put("/{dashboard_id}")
@@ -274,9 +372,10 @@ async def update_dashboard(dashboard_id: int, body: DashboardIn, user: CurrentUs
     d.name, d.description, d.shared = body.name.strip(), body.description, body.shared
     d.widgets = [dump_widget(w) for w in body.widgets]
     _apply_public(d, body, user)
+    await _set_shares(session, d, body, user)
     d.updated_at = datetime.now(UTC)
     await session.commit()
-    return out(d, user)
+    return out(d, user, (await shares_of(session, [d.id]))[d.id])
 
 
 @router.delete("/{dashboard_id}")

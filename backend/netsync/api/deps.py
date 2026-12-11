@@ -26,6 +26,19 @@ async def current_user(
 
 CurrentUser = Annotated[User, Depends(current_user)]
 
+
+async def staff_user(user: CurrentUser) -> User:
+    """Everyone but customer accounts (netsync/access.py): internal modules use this instead of CurrentUser."""
+    from netsync.access import CUSTOMER_REFUSED, is_customer
+
+    if is_customer(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, CUSTOMER_REFUSED)
+    return user
+
+
+StaffUser = Annotated[User, Depends(staff_user)]
+staff_only = Depends(staff_user)
+
 ROLE_RANK = {Role.VIEWER: 0, Role.OPERATOR: 1, Role.ADMIN: 2}
 
 

@@ -26,7 +26,7 @@ service states, threshold rules, problem views, acknowledgements, downtimes and 
   encrypted admin-only passwords and a spreadsheet import, see [docs/IPBOOK.md](docs/IPBOOK.md)
 - **Syslog receiver** (UDP/TCP 514, RFC 3164 + RFC 5424) that links messages to devices
 - **SmokePing-style latency**: RTT min/avg/max, jitter, packet loss
-- **Users, roles** (admin / operator / viewer) and **device groups** that limit what each user sees
+- **Users, roles** (admin / operator / viewer) and **device groups** that limit what each user sees; **customer accounts** with their own dashboards and Home page ([docs/USERS.md](docs/USERS.md))
 - **SSH terminal** in the browser: each user gets their own account on each Linux server, with rights from their
   groups (read-only, read and write, full), removed from every server when the user is removed, see
   [docs/TERMINAL.md](docs/TERMINAL.md)

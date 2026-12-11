@@ -23,7 +23,7 @@ from sqlalchemy import select
 
 from netsync import __version__
 from netsync.alerting import EVENTS_CHANNEL, redis
-from netsync.api.deps import CurrentUser, Session, require
+from netsync.api.deps import Session, StaffUser, require
 from netsync.api.tokens import LAST_USED_RESOLUTION, _rate_limited, hash_token, token_out, token_problem
 from netsync.db import SessionLocal
 from netsync.models import ApiToken, RemotePlugin, Role, ToolCall, ToolPolicy, User
@@ -154,7 +154,7 @@ async def mcp_stream():
 
 
 @router.get("/tools")
-async def list_tools(user: CurrentUser):
+async def list_tools(user: StaffUser):
     overrides = await hub.policies()
     tools = await hub.all_tools()
     return [{**t.describe(), "plugin": t.plugin or t.name.split("__")[0], "risk": t.risk,
@@ -189,7 +189,7 @@ class CallIn(BaseModel):
 
 
 @router.post("/tools/{name}/call")
-async def call_tool(name: str, body: CallIn, user: CurrentUser):
+async def call_tool(name: str, body: CallIn, user: StaffUser):
     try:
         return await hub.call(name, body.arguments, user_actor(user), "ui", body.reason)
     except ToolError as e:

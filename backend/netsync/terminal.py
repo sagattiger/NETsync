@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from netsync.alerting import publish
-from netsync.api.deps import CurrentUser, Session, get_device_for, require
+from netsync.api.deps import Session, StaffUser, get_device_for, require
 from netsync.models import Device, RemotePlugin, Role, TerminalSession, User
 from netsync.tools import remote
 
@@ -84,7 +84,7 @@ def session_out(t: TerminalSession) -> dict:
 # --------------------------------------------------------------------------- users
 
 @router.get("/terminal/status")
-async def status(user: CurrentUser, session: Session):
+async def status(user: StaffUser, session: Session):
     p = await terminal_plugin(session)
     return {"available": bool(p and p.status == "online"), "plugin": p.name if p else None,
             "plugin_status": p.status if p else None, "account": account_name(user.username),
@@ -92,7 +92,7 @@ async def status(user: CurrentUser, session: Session):
 
 
 @router.get("/terminal/access/{device_id}")
-async def access(device_id: int, user: CurrentUser, session: Session):
+async def access(device_id: int, user: StaffUser, session: Session):
     device = await get_device_for(session, user, device_id)
     p = await terminal_plugin(session)
     return {"level": level_for(user, device), "account": account_name(user.username),
@@ -104,7 +104,7 @@ class OpenIn(BaseModel):
 
 
 @router.post("/terminal/sessions")
-async def open_session(body: OpenIn, request: Request, user: CurrentUser, session: Session):
+async def open_session(body: OpenIn, request: Request, user: StaffUser, session: Session):
     device = await get_device_for(session, user, body.device_id)
     level = level_for(user, device)
     if level == "none":
@@ -127,7 +127,7 @@ async def open_session(body: OpenIn, request: Request, user: CurrentUser, sessio
 
 
 @router.get("/terminal/sessions")
-async def sessions(user: CurrentUser, session: Session, limit: int = 100, device_id: int | None = None):
+async def sessions(user: StaffUser, session: Session, limit: int = 100, device_id: int | None = None):
     q = select(TerminalSession).order_by(TerminalSession.created_at.desc()).limit(min(limit, 500))
     if user.role != Role.ADMIN:
         q = q.where(TerminalSession.user_id == user.id)
@@ -298,7 +298,7 @@ async def bastion_login(body: BastionIn, session: Session, p: Annotated[RemotePl
 
 
 @router.get("/terminal/bastion")
-async def bastion_info(user: CurrentUser, session: Session):
+async def bastion_info(user: StaffUser, session: Session):
     """How to connect with a desktop SSH client (port and host key fingerprint)."""
     p = await terminal_plugin(session)
     if p is None or p.status != "online":

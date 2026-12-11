@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { api } from "../../api";
+import { useQuery } from "@tanstack/react-query";
+import { api, Group } from "../../api";
 import { Icon, ICON_NAMES } from "../../components/Icon";
 import { Modal } from "../../components/ui";
 import { Book, IPB } from "./types";
@@ -10,8 +11,9 @@ export function BookEditor({ book, onClose, onSaved }: { book: Book | null; onCl
   const [f, setF] = useState({
     title: book?.title ?? "", heading: book?.heading ?? "", description: book?.description ?? "", icon: book?.icon ?? "",
     cidr: book?.cidr ?? "", vlan: book?.vlan ?? "", gateway: book?.gateway ?? "", dns: book?.dns ?? "", alert_when_down: book?.alert_when_down ?? false,
-    scan: book?.scan ?? true,
+    scan: book?.scan ?? true, group_ids: book?.group_ids ?? [] as number[],
   });
+  const { data: groups = [] } = useQuery({ queryKey: ["groups"], queryFn: () => api<Group[]>("/groups") });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (k: string, v: any) => setF((x) => ({ ...x, [k]: v }));
@@ -72,6 +74,15 @@ export function BookEditor({ book, onClose, onSaved }: { book: Book | null; onCl
               <Icon name={n} className="w-4 h-4" /></button>))}</div></div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.alert_when_down} onChange={(e) => set("alert_when_down", e.target.checked)} />
           Alert when down: an address in this book that stops answering becomes a problem (each row can override)</label>
+        {groups.length > 0 && <div><span className="label">Who sees it</span>
+          <div className="flex flex-wrap gap-1.5">{groups.map((g) => (
+            <label key={g.id} className="btn h-7 text-xs cursor-pointer">
+              <input type="checkbox" checked={f.group_ids.includes(g.id)}
+                onChange={(e) => set("group_ids", e.target.checked ? [...f.group_ids, g.id] : f.group_ids.filter((x) => x !== g.id))} />
+              {g.name}
+            </label>))}</div>
+          <div className="text-xs text-muted mt-1">
+            {f.group_ids.length ? "Only admins and staff in these groups." : "No group chosen: every staff user."} Customers never see IP books.</div></div>}
       </div>
       {error && <div className="text-crit text-xs mt-3" role="alert">{error}</div>}
       <div className="mt-4 flex items-center justify-between gap-2">

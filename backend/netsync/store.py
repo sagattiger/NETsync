@@ -18,13 +18,13 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from netsync.api.deps import CurrentUser, Session, require
+from netsync.api.deps import CurrentUser, Session, require, staff_only
 from netsync.config import get_settings
 from netsync.models import RemotePlugin, Role
 from netsync.probing.secrets import encrypt
 from netsync.tools import remote
 
-router = APIRouter(tags=["plugin store"])
+router = APIRouter(tags=["plugin store"], dependencies=[staff_only])
 
 NAME = re.compile(r"^[a-z][a-z0-9_]{1,30}$")
 VERSION = re.compile(r"^[0-9A-Za-z.+-]{1,40}$")
