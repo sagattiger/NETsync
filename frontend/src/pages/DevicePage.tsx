@@ -157,7 +157,7 @@ export default function DevicePage() {
             <div className="min-w-0 flex-1">
               <BackLink to="/devices" label="Devices" />
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <h1 className={`text-xl font-semibold text-strong tracking-tight truncate ${hostTone(device)}`}>{device.hostname}</h1>
+                <h1 className={`text-xl font-semibold text-strong tracking-tight truncate ${hostTone({ ...device, services_warn: services.filter((x) => x.state === 1).length, services_crit: services.filter((x) => x.state === 2).length })}`}>{device.hostname}</h1>
                 <StateBadge state={device.status} />
                 <VirtBadge virtualization={device.virtualization} />
                 {device.disabled && <span className="text-xxs px-2 py-0.5 rounded-pill bg-chip text-fg2">Disabled</span>}
