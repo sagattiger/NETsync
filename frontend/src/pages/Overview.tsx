@@ -8,7 +8,7 @@ import { PinnedEvents } from "../components/EventComments";
 import { Icon } from "../components/Icon";
 import ServiceTable from "../components/ServiceTable";
 import { osLabel, VendorLogo } from "../components/VendorLogo";
-import { Empty, StateBadge, stateText } from "../components/ui";
+import { Empty, hostTone, StateBadge, stateText } from "../components/ui";
 import DashboardView from "./dashboards/DashboardView";
 
 interface OverviewData { devices: Record<string, number>; services: Record<string, number>; unhandled: number }
@@ -155,8 +155,13 @@ const GRADIENT = [
   "linear-gradient(135deg, rgb(var(--unknown) / 0.30), rgb(var(--unknown) / 0.04))",
 ];
 
+/** Short hostname, red when its device is down, yellow on warning. */
+function Host({ device, name }: { device?: Device; name: string }) {
+  return <span className={device ? hostTone(device) : ""}>{name.split(".")[0]}</span>;
+}
+
 function SlideCard({ tag, title, text, state, to, cta, device }: {
-  tag: ReactNode; title: string; text: string; state: number; to: string; cta: string; device?: Device;
+  tag: ReactNode; title: ReactNode; text: string; state: number; to: string; cta: string; device?: Device;
 }) {
   return (
     <Link to={to} className="snap-start shrink-0 w-[85%] sm:w-[22rem] h-60 rounded-2xl border border-line overflow-hidden relative group flex flex-col justify-between p-5"
@@ -194,16 +199,16 @@ function Carousel({ insights, problems, devices }: { insights: Insight[]; proble
     tab === "ai" ? insights.map((i) => (
       <SlideCard key={i.job_id} state={i.state} device={byId(i.device_id)} to={`/devices/${i.device_id}/events`} cta="Read analysis"
         tag={<><Icon name="sparkles" className="w-3 h-3 text-accent" /> {i.auto ? "AI · automatic" : "AI · asked"} · {fmtAgo(i.finished_at)}</>}
-        title={`${i.hostname.split(".")[0]} · ${i.service}`} text={i.excerpt} />
+        title={<><Host device={byId(i.device_id)} name={i.hostname} /> · {i.service}</>} text={i.excerpt} />
     ))
     : tab === "problems" ? problems.filter((p) => !p.resolved).map((p) => (
       <SlideCard key={p.id} state={p.state} device={byId(p.device_id)} to={`/devices/${p.device_id}`} cta="Open device"
         tag={<><StateBadge state={p.state} small /> for {fmtElapsed(p.duration)}</>}
-        title={`${(p.hostname ?? "").split(".")[0]} · ${p.name}`} text={p.output ?? ""} />
+        title={<><Host device={byId(p.device_id)} name={p.hostname ?? ""} /> · {p.name}</>} text={p.output ?? ""} />
     ))
     : [...devices].sort((a, b) => b.id - a.id).slice(0, 12).map((d) => (
       <SlideCard key={d.id} state={d.status} device={d} to={`/devices/${d.id}`} cta="Open device"
-        tag={<>{osLabel(d.os, d.version) || "Device"}</>} title={d.hostname.split(".")[0]}
+        tag={<>{osLabel(d.os, d.version) || "Device"}</>} title={<Host device={d} name={d.hostname} />}
         text={[d.ip ?? d.ip_addresses?.[0], d.hardware, d.sys_location].filter(Boolean).join(" · ")} />
     ));
 

@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
-import { api, fmtAgo, fmtDateTime, fmtElapsed, Service } from "../api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, Device, fmtAgo, fmtDateTime, fmtElapsed, Service } from "../api";
 import { AskAIButton } from "./AskAI";
 import { CommentSticker, CommentThread } from "./EventComments";
 import { Icon } from "./Icon";
-import { Empty, hideLg, hideMd, hideSm, Modal, StateBadge } from "./ui";
+import { Empty, hideLg, hideMd, hideSm, hostTone, Modal, StateBadge } from "./ui";
 
 const RESOLVED_VISIBLE_MS = 120_000;
 
@@ -28,6 +28,9 @@ export default function ServiceTable({ services, showHost, canAck = true, proble
   services: Service[]; showHost?: boolean; canAck?: boolean; problems?: boolean;
 }) {
   const qc = useQueryClient();
+  // the hostname takes its device's colour (red when down, yellow on warning)
+  const { data: devices = [] } = useQuery({ queryKey: ["devices"], queryFn: () => api<Device[]>("/devices"), enabled: !!showHost });
+  const tone = (id: number) => { const d = devices.find((x) => x.id === id); return d ? hostTone(d) : ""; };
   const now = useNow(problems ? 5000 : 60_000);
   const [ackFor, setAckFor] = useState<Service | null>(null);
   const [comment, setComment] = useState("");
@@ -94,7 +97,7 @@ export default function ServiceTable({ services, showHost, canAck = true, proble
                   </td>
                   {showHost && (
                     <td className="whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      <Link className="link" to={`/devices/${s.device_id}`}>{s.hostname}</Link>
+                      <Link className={`link ${tone(s.device_id)}`} to={`/devices/${s.device_id}`}>{s.hostname}</Link>
                     </td>
                   )}
                   <td>
