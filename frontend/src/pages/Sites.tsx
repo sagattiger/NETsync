@@ -6,7 +6,7 @@ import { api, Device } from "../api";
 import { Icon } from "../components/Icon";
 import { Page, PageHeader } from "../components/Layout";
 import { loadWorld } from "../components/WorldMap";
-import { Card, Empty, Modal } from "../components/ui";
+import { Card, Empty, Modal, hostTone } from "../components/ui";
 import { useTheme } from "../theme";
 import { useMe } from "./probes/shared";
 
@@ -188,7 +188,7 @@ export default function Sites() {
               const pos = site?.lat != null ? `${site.lat!.toFixed(4)}, ${site.lon!.toFixed(4)} (site)` : d.lat != null && d.lon != null ? `${d.lat.toFixed(4)}, ${d.lon.toFixed(4)}` : null;
               return (
                 <tr key={d.id}>
-                  <td className="text-strong">{d.hostname}</td>
+                  <td className={`text-strong ${hostTone(d)}`}>{d.hostname}</td>
                   <td className="hidden md:table-cell text-xs text-muted">{d.sys_location ?? ""}</td>
                   <td>
                     <select className="input h-7 py-0 text-xs" value={d.site_id ?? ""} disabled={!canEdit} onChange={(e) => setSite(d, e.target.value ? +e.target.value : null)}>

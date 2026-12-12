@@ -20,6 +20,9 @@ export function StateBadge({ state, small, label }: { state: number; small?: boo
 export const stateText = (state: number) => STATE_TEXT[state] ?? "text-muted";
 export const stateBg = (state: number) => STATE_BG[state] ?? "bg-muted";
 export const statePill = (state: number) => STATE_PILL[state] ?? "text-muted bg-inset border-line";
+/** Hostname colour: red when the device is down (CRIT), yellow on WARN, the normal colour otherwise. */
+export const hostTone = (d: { status?: number | null; disabled?: boolean }) =>
+  d.disabled ? "" : d.status === 2 ? "!text-crit" : d.status === 1 ? "!text-warn" : "";
 
 export function StateDot({ state, className = "" }: { state: number; className?: string }) {
   return <span aria-hidden className={`dot glow ${stateBg(state)} ${stateText(state)} ${className}`} />;

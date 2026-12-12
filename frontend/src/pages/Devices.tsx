@@ -5,7 +5,7 @@ import { api, Device, fmtAgo, fmtUptime, Group, logoSrc, Me } from "../api";
 import { Icon } from "../components/Icon";
 import { Page, PageHeader } from "../components/Layout";
 import { osLabel, VendorLogo, VirtBadge } from "../components/VendorLogo";
-import { Card, Empty, hideLg, hideMd, hideSm, Modal, Segmented, StateBadge } from "../components/ui";
+import { Card, Empty, hideLg, hideMd, hideSm, Modal, Segmented, StateBadge, hostTone } from "../components/ui";
 
 function Counts({ d }: { d: Device }) {
   const pill = (n: number | undefined, cls: string) =>
@@ -74,7 +74,7 @@ export default function Devices() {
                         <VendorLogo device={d} size={34} />
                         <div className="min-w-0">
                           <div className="font-medium text-strong group-hover:text-accent transition-colors truncate flex items-center gap-1.5">
-                            <span className="truncate">{d.hostname}</span>
+                            <span className={`truncate ${hostTone(d)}`}>{d.hostname}</span>
                             {d.app_logo && logoSrc(d.app_logo) && <img src={logoSrc(d.app_logo)!} alt="" title={[d.app_name, d.app_url].filter(Boolean).join(" · ") || undefined}
                               className="w-4 h-4 object-contain shrink-0" loading="lazy" referrerPolicy="no-referrer" />}
                           </div>

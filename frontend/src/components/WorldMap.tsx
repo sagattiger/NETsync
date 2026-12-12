@@ -11,6 +11,7 @@ import * as echarts from "echarts";
 import { api } from "../api";
 import { useTheme } from "../theme";
 import { Icon } from "./Icon";
+import { hostTone } from "./ui";
 
 export interface MapDevice {
   id: number; hostname: string; status: number; disabled: boolean; os: string | null; device_type: string | null;
@@ -221,7 +222,7 @@ export function WorldMap({ height = 420, center, zoom, style = "auto", hideSites
               return (
                 <Link key={d.id} to={`/devices/${d.id}`} className="rounded-md border border-line px-2 py-1.5 hover:bg-active/40 min-w-0"
                   style={{ borderLeft: `3px solid ${[GREEN, YELLOW, RED][lv]}` }}>
-                  <div className="text-xs font-medium text-strong truncate" title={d.hostname}>{d.hostname.split(".")[0]}</div>
+                  <div className={`text-xs font-medium text-strong truncate ${hostTone(d)}`} title={d.hostname}>{d.hostname.split(".")[0]}</div>
                   <div className="text-xxs text-muted truncate">
                     {d.status === 2 ? <span className="text-crit">down</span>
                       : d.crit + d.warn ? <>{d.crit ? <span className="text-crit">{d.crit} crit</span> : null}{d.crit && d.warn ? " · " : ""}{d.warn ? <span className="text-warn">{d.warn} warn</span> : null}</>

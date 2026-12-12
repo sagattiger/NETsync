@@ -11,7 +11,7 @@ import { lastValue, MetricChart, MetricDef, seriesQuery } from "../../components
 import { Donut, Gauge, HBars, Kpi, nsVar, Ring, SERIES_VARS, STATE_VARS, STATE_WORDS } from "../../components/Charts";
 import ServiceTable from "../../components/ServiceTable";
 import { VendorLogo } from "../../components/VendorLogo";
-import { Empty, StateBadge, stateText } from "../../components/ui";
+import { Empty, StateBadge, stateText, hostTone } from "../../components/ui";
 import { Preset, usePresets } from "../../presets";
 import { CrowdSecWidget } from "../crowdsec/shared";
 
@@ -96,7 +96,7 @@ function DeviceWidget({ device }: { device: Device }) {
     <Link to={`/devices/${device.id}`} className="flex items-center gap-4 p-4 group">
       <VendorLogo device={device} size={48} />
       <div className="flex-1 min-w-0">
-        <div className="font-medium text-strong truncate group-hover:text-accent transition-colors">{device.hostname}</div>
+        <div className={`font-medium text-strong truncate group-hover:text-accent transition-colors ${hostTone(device)}`}>{device.hostname}</div>
         <div className="text-xs text-muted truncate">{[device.vendor, device.hardware, device.version].filter(Boolean).join(" · ")}</div>
         <div className="flex items-center gap-3 mt-2 text-xs">
           <StateBadge state={device.status} small />

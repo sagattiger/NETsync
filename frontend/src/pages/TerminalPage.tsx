@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, Device, fmtAgo } from "../api";
 import { Icon } from "../components/Icon";
 import { Page, PageHeader } from "../components/Layout";
-import { Card, Empty } from "../components/ui";
+import { Card, Empty, hostTone } from "../components/ui";
 import { TerminalView } from "../components/TerminalView";
 
 export interface TerminalStatus { available: boolean; plugin: string | null; plugin_status: string | null; account: string }
@@ -88,7 +88,7 @@ export default function TerminalPage() {
         {servers.slice(0, 100).map((d) => (
           <button key={d.id} onClick={() => open(d)} className="w-full flex items-center gap-3 px-2 py-2 text-left hover:bg-active/40 rounded-md">
             <Icon name="server" className="w-4 h-4 text-muted shrink-0" />
-            <span className="text-sm text-strong truncate flex-1">{d.hostname}</span>
+            <span className={`text-sm text-strong truncate flex-1 ${hostTone(d)}`}>{d.hostname}</span>
             <span className="text-xs text-muted truncate">{d.ip}{d.os ? ` · ${d.os}` : ""}</span>
           </button>
         ))}
