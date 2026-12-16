@@ -633,6 +633,19 @@ class ChatMessage(Base):
     created_at: Mapped[datetime] = utcnow_col()
 
 
+class AIMemory(Base):
+    """A fact the AI chat keeps between conversations, shared by everyone who may use the chat."""
+
+    __tablename__ = "ai_memories"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    text: Mapped[str] = mapped_column(String(300))
+    always: Mapped[bool] = mapped_column(Boolean, default=False)  # sent with every question, not only related ones
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"))  # what it is about
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = utcnow_col()
+
+
 class TerminalSession(Base):
     """Audit of SSH terminal sessions: who opened which device, with which rights, how it ended."""
 

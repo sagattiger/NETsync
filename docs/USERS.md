@@ -78,3 +78,14 @@ and another if you cancel it.
 Reports and maintenance emails use the SMTP server in `.env`: `NETSYNC_SMTP_HOST`, `NETSYNC_SMTP_PORT` (587 for
 STARTTLS, 465 for TLS), `NETSYNC_SMTP_USER`, `NETSYNC_SMTP_PASSWORD` and `NETSYNC_SMTP_FROM`. Restart after changing
 them (`docker compose up -d`).
+
+## AI memory
+
+The AI chat keeps short facts between conversations. Open the chat → **Memory** (the note icon) to add, edit, pin or delete them,
+or write `remember that …` in the chat. On a device page, `remember that this router …` links the fact to that device.
+
+- Only facts that share words or a device with the question are sent. **Pinned** facts go with every question (110 words in total).
+- Operators and admins can change the memory. Everyone with access to the chat can read it, except facts about devices outside
+  their groups. Passwords and keys are refused; keep those in the IP Book.
+- The **Personality** (Setup → AI assistant → Chat) sets the tone; the first 80 words are used.
+- Memory is used in the chat only, not in the AI's comments on events, because customers can read those.

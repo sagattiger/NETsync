@@ -2,6 +2,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { Link, matchPath, useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, auth, fmtAgo } from "../api";
+import { AIMemoryView } from "./AIMemory";
 import { useAI } from "./AskAI";
 import { Icon } from "./Icon";
 import { Markdown } from "./Markdown";
@@ -159,6 +160,7 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [since, setSince] = useState(0);
   const [showHistory, setShowHistory] = useState(false);
+  const [showMemory, setShowMemory] = useState(false);
   const [error, setError] = useState("");
   const abort = useRef<AbortController | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -192,13 +194,14 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
     abort.current?.abort();
     setBusy(false);
     setConvId(id); store.set(CONV_KEY, id ? String(id) : null);
-    setShowHistory(false);
+    setShowHistory(false); setShowMemory(false);
     load(id);
   };
 
   const send = useCallback(async (raw: string) => {
     const text = raw.trim();
     if (!text || busy) return;
+    setShowHistory(false); setShowMemory(false);
     setInput(""); setError(""); setBusy(true); setSince(Date.now()); stick.current = true;
     const tmp = `u${Date.now()}`;
     const live = `a${Date.now()}`;
@@ -272,12 +275,13 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
           <div className="text-sm font-semibold text-strong leading-tight truncate">{name}</div>
           <div className="text-xxs text-muted truncate">{chat?.model ?? "local model"} · read-only tools</div>
         </div>
-        <button className={`${iconBtn} ${showHistory ? "bg-active text-strong" : ""}`} title="Earlier chats" onClick={() => setShowHistory((s) => !s)}><Icon name="list" className="w-4 h-4" /></button>
+        <button className={`${iconBtn} ${showHistory ? "bg-active text-strong" : ""}`} title="Earlier chats" onClick={() => { setShowHistory((s) => !s); setShowMemory(false); }}><Icon name="list" className="w-4 h-4" /></button>
+        <button className={`${iconBtn} ${showMemory ? "bg-active text-strong" : ""}`} title="Memory" onClick={() => { setShowMemory((s) => !s); setShowHistory(false); }}><Icon name="note" className="w-4 h-4" /></button>
         <button className={iconBtn} title="New chat" onClick={() => select(null)}><Icon name="plus" className="w-4 h-4" /></button>
         <button className={iconBtn} title="Close" onClick={onClose}><Icon name="x" className="w-4 h-4" /></button>
       </div>
 
-      {showHistory ? (
+      {showMemory ? <AIMemoryView /> : showHistory ? (
         <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
           {convs.isLoading && <div className="p-3 text-sm text-muted">Loading…</div>}
           {convs.data?.length === 0 && <div className="p-3 text-sm text-muted">No earlier chats.</div>}

@@ -38,6 +38,9 @@ SETTINGS = [
 
     {"key": "assistant_name", "label": "Assistant name", "type": "text", "section": "Chat",
      "help": "Shown in the sidebar, the chat and on the AI's comments. Comments already posted keep the old name."},
+    {"key": "personality", "label": "Personality", "type": "textarea", "section": "Chat",
+     "help": "How the chat should talk, e.g. \"Friendly and direct, explains like a senior colleague\". The first 80 "
+             "words are used. Facts to remember go in Memory, at the top of the chat."},
     {"key": "chat_enabled", "label": "AI chat in the sidebar", "type": "bool", "section": "Chat",
      "help": "Answers questions about alerts, logs and graphs using the read-only NETsync tools."},
     {"key": "mention_name", "label": "Name to mention in comments", "type": "text", "section": "Chat",
@@ -66,6 +69,7 @@ DEFAULTS = {
     "extra_instructions": "",
     "hide_thinking": True,
     "assistant_name": "",
+    "personality": "",
     "chat_enabled": True,
     "chat_model": "",
     "mention_name": "netwatcher",

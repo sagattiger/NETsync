@@ -20,7 +20,7 @@ from sqlalchemy import select
 
 from netsync.db import SessionLocal
 from netsync.models import ChatConversation, ChatMessage, Device
-from netsync.plugins.builtin.ai import ollama
+from netsync.plugins.builtin.ai import memory, ollama
 from netsync.plugins.builtin.ai.context import assistant_name
 from netsync.tools import hub
 from netsync.tools.base import Actor, Tool, ToolError
@@ -48,13 +48,13 @@ _busy: set[int] = set()  # users with an answer in progress
 _tasks: set[asyncio.Task] = set()  # keeps running turns referenced
 
 
-def system_prompt(cfg: dict[str, Any], now: datetime) -> str:
+def system_prompt(cfg: dict[str, Any], now: datetime, facts: list[str] | None = None) -> str:
     """Stays the same all day, so Ollama can reuse its cache of the prompt and tool list between questions."""
     lines = [
         f"You are {assistant_name(cfg, 'the NETsync AI coworker')}, an AI helping a network engineer with the NETsync monitoring system.",
         "Rules:",
         "- For any fact about devices, alerts, logs or graphs, call a tool first. Never guess numbers, names or times.",
-        "- Answer only from tool results. If a tool returns an error or nothing, say so plainly.",
+        "- Answer only from tool results and saved notes. If a tool returns an error or nothing, say so plainly.",
         "- Be short: a few sentences or a small list. Give counts, durations and times exactly as the tools return them.",
         "- Durations are in minutes unless a field says otherwise; times are UTC.",
         "- If a tool says it is waiting for approval, tell the user to approve it in Setup → AI tools.",
@@ -63,6 +63,11 @@ def system_prompt(cfg: dict[str, Any], now: datetime) -> str:
     ]
     if (cfg.get("extra_instructions") or "").strip():
         lines.append("About this network: " + cfg["extra_instructions"].strip())
+    if facts is not None:  # the chat; not the replies posted as comments
+        if style := memory.trim(cfg.get("personality") or "", memory.PERSONALITY_WORDS):
+            lines.append("Your personality (tone only, the rules above come first): " + style)
+        if facts:
+            lines.append("Saved notes from the operators:\n" + "\n".join(f"- {f}" for f in facts))
     return "\n".join(lines)
 
 
@@ -240,17 +245,29 @@ class Turn:
             rows = list(await s.scalars(select(ChatMessage).where(ChatMessage.conversation_id == self.conversation_id)
                                         .order_by(ChatMessage.id)))
             note, self.page_host = await page_note(s, self.actor, self.page)
+            if cmd := memory.command(self.text):
+                m = DEVICE_PAGE.match(str((self.page or {}).get("path") or ""))
+                here = (int(m.group(1)), self.page_host) if m and self.page_host else None
+                answer = await memory.run_command(s, self.actor.user, cmd, here)
+                self.model = None  # answered by NETsync itself
+                self.emit({"type": "delta", "text": answer})
+                return answer
+            facts = await memory.load(s, self.actor.user)
+            notes = memory.relevant(facts, self.text, self.page_host)
         # everything said so far: device names the model uses must come from here (or the page)
         self.said = " ".join(r.content for r in rows if r.role in ("user", "assistant")).lower()
         self.said += " " + " ".join(json.dumps(r.result or {}, default=str) for r in rows if r.role == "tool").lower()
+        self.said += " " + " ".join([*memory.always(facts), *notes]).lower()
         # rows already holds this turn's question (saved before the turn started); the page and time go with it
         # rather than in the system prompt, which keeps the prompt prefix cacheable
         now = datetime.now(UTC)
         history = history_messages(rows)
         if history and history[-1]["role"] == "user":
             context = f"[{now:%H:%M} UTC. {note}]" if note else f"[{now:%H:%M} UTC]"
+            if notes:  # with the question, so the system prompt stays the same (cached) whatever is asked
+                context += "\nSaved notes (may be outdated, tool results win):\n" + "\n".join(f"- {n}" for n in notes)
             history[-1] = {**history[-1], "content": context + "\n" + history[-1]["content"]}
-        messages = [{"role": "system", "content": system_prompt(self.cfg, now)}, *history]
+        messages = [{"role": "system", "content": system_prompt(self.cfg, now, memory.always(facts))}, *history]
         tools = await hub.visible_tools(self.actor)
         specs = [tool_spec(t) for t in tools if t.name != "netsync__call_result"]
         known = {t.name: t for t in tools}

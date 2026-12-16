@@ -14,6 +14,7 @@ from netsync.access import is_customer
 from netsync.api.deps import CurrentUser, Session, StaffUser, device_scope, get_device_for, require
 from netsync.models import (
     AIJob,
+    AIMemory,
     ChatConversation,
     ChatMessage,
     Device,
@@ -23,7 +24,7 @@ from netsync.models import (
     SyslogMessage,
 )
 from netsync.plugins import settings as plugin_settings
-from netsync.plugins.builtin.ai import chat, ollama
+from netsync.plugins.builtin.ai import chat, memory, ollama
 from netsync.plugins.builtin.ai.context import assistant_name
 from netsync.plugins.builtin.ai.service import create_job, plugin
 
@@ -251,6 +252,72 @@ async def chat_conversation(conv_id: int, user: StaffUser, session: Session):
 @router.delete("/chat/conversations/{conv_id}")
 async def delete_chat(conv_id: int, user: StaffUser, session: Session):
     await session.delete(await _conversation(session, user, conv_id))
+    await session.commit()
+    return {"ok": True}
+
+
+# --------------------------------------------------------------------------- what the chat remembers
+
+class MemoryIn(BaseModel):
+    text: str = Field(max_length=2000)
+    always: bool = False
+
+
+class MemoryPatch(BaseModel):
+    text: str | None = Field(None, max_length=2000)
+    always: bool | None = None
+
+
+@router.get("/memory")
+async def list_memory(user: StaffUser, session: Session):
+    _, cfg = await plugin_settings.get_settings(session, plugin())
+    facts = await memory.load(session, user)
+    return {
+        "facts": [{"id": f.id, "text": f.text, "always": f.always, "device_id": f.device_id, "hostname": host,
+                   "created_by": f.created_by, "created_at": f.created_at} for f, host in facts],
+        "always_words": sum(memory.count(f.text) for f, _ in facts if f.always), "always_limit": memory.ALWAYS_WORDS,
+        "max_chars": memory.MAX_CHARS, "personality": cfg.get("personality") or "", "can_edit": memory.may_edit(user),
+    }
+
+
+async def _fact(session, user, fact_id: int) -> AIMemory:
+    if not memory.may_edit(user):
+        raise HTTPException(403, "Only operators and admins can change the AI's memory")
+    for f, _ in await memory.load(session, user):
+        if f.id == fact_id:
+            return f
+    raise HTTPException(404, "Not found")
+
+
+@router.post("/memory")
+async def add_memory(body: MemoryIn, user: StaffUser, session: Session):
+    if not memory.may_edit(user):
+        raise HTTPException(403, "Only operators and admins can change the AI's memory")
+    try:
+        fact = await memory.add(session, body.text, user.username, pinned=body.always)
+    except memory.MemoryRejected as e:
+        raise HTTPException(400, str(e)) from e
+    return {"id": fact.id}
+
+
+@router.patch("/memory/{fact_id}")
+async def edit_memory(fact_id: int, body: MemoryPatch, user: StaffUser, session: Session):
+    fact = await _fact(session, user, fact_id)
+    try:
+        text = fact.text if body.text is None else memory.clean(body.text)
+        pinned = fact.always if body.always is None else body.always
+        if pinned:
+            await memory.check_always(session, text, skip_id=fact.id)
+    except memory.MemoryRejected as e:
+        raise HTTPException(400, str(e)) from e
+    fact.text, fact.always = text, pinned
+    await session.commit()
+    return {"ok": True}
+
+
+@router.delete("/memory/{fact_id}")
+async def delete_memory(fact_id: int, user: StaffUser, session: Session):
+    await session.delete(await _fact(session, user, fact_id))
     await session.commit()
     return {"ok": True}
 
