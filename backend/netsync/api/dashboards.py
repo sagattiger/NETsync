@@ -91,7 +91,7 @@ class Widget(BaseModel):
     # map: where it looks, how it looks
     center: list[float] | None = Field(None, min_length=2, max_length=2)  # [lon, lat]
     zoom: float | None = Field(None, ge=0.5, le=40)
-    map_style: Literal["night", "light", "auto"] | None = None
+    map_style: Literal["auto", "charts", "night", "light", "graphite", "emerald", "violet", "amber"] | None = None
     hide_sites: bool | None = None  # map: no site / data center markers
     compact: bool | None = None  # logo + title + current value + small chart only
     # --- UI kit widgets; unset = defaults

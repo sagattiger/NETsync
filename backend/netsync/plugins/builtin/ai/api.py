@@ -24,6 +24,7 @@ from netsync.models import (
 )
 from netsync.plugins import settings as plugin_settings
 from netsync.plugins.builtin.ai import chat, ollama
+from netsync.plugins.builtin.ai.context import assistant_name
 from netsync.plugins.builtin.ai.service import create_job, plugin
 
 router = APIRouter()
@@ -47,6 +48,7 @@ async def status(user: CurrentUser, session: Session):
     on = enabled and bool(cfg.get("base_url")) and bool(cfg.get("model")) and not is_customer(user)
     return {"enabled": on, "model": cfg.get("model") or None, "chat": on and bool(cfg.get("chat_enabled", True)),
             "chat_model": cfg.get("chat_model") or cfg.get("model") or None,
+            "name": assistant_name(cfg, "") or None,
             "mention": (cfg.get("mention_name") or "netwatcher").strip().lstrip("@") if on else None}
 
 
@@ -83,7 +85,7 @@ async def test(body: ConnIn, session: Session):
         raise HTTPException(400, f"Connected, but model '{cfg['model']}' is not installed. Available: {', '.join(names) or 'none'}")
     cfg = {**cfg, "timeout_seconds": max(60, int(cfg.get("timeout_seconds", 180)))}
     try:
-        reply = await ollama.chat(cfg, "Reply with a single short sentence.", "Say that the NETsync AI assistant is ready.")
+        reply = await ollama.chat(cfg, "Reply with a single short sentence.", f"Say that {assistant_name(cfg, 'the NETsync AI assistant')} is ready.")
     except ollama.OllamaError as e:
         raise HTTPException(502, str(e)) from e
     return {"ok": True, "message": f"Connected to {cfg['model']}: “{reply[:160]}”"}

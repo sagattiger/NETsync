@@ -21,6 +21,7 @@ from sqlalchemy import select
 from netsync.db import SessionLocal
 from netsync.models import ChatConversation, ChatMessage, Device
 from netsync.plugins.builtin.ai import ollama
+from netsync.plugins.builtin.ai.context import assistant_name
 from netsync.tools import hub
 from netsync.tools.base import Actor, Tool, ToolError
 
@@ -50,7 +51,7 @@ _tasks: set[asyncio.Task] = set()  # keeps running turns referenced
 def system_prompt(cfg: dict[str, Any], now: datetime) -> str:
     """Stays the same all day, so Ollama can reuse its cache of the prompt and tool list between questions."""
     lines = [
-        "You are the NETsync AI coworker, helping a network engineer with the NETsync monitoring system.",
+        f"You are {assistant_name(cfg, 'the NETsync AI coworker')}, an AI helping a network engineer with the NETsync monitoring system.",
         "Rules:",
         "- For any fact about devices, alerts, logs or graphs, call a tool first. Never guess numbers, names or times.",
         "- Answer only from tool results. If a tool returns an error or nothing, say so plainly.",

@@ -22,7 +22,7 @@ from netsync.plugins.settings import cached_settings
 log = logging.getLogger(__name__)
 
 QUEUE = "netsync:ai"
-AI_AUTHOR = "NETsync AI"
+AI_AUTHOR = "NETsync AI"  # marks automatic jobs; comments show the name from the settings
 
 
 def plugin():
@@ -162,7 +162,7 @@ async def run_job(job_id: int) -> None:
             job.status, job.result = "done", answer
             if job.kind in ("event", "reply"):
                 s.add(EventComment(device_id=job.device_id, service_id=job.service_id, event_time=job.event_time,
-                                   body=answer, author=AI_AUTHOR, author_id=None, ai=True))
+                                   body=answer, author=context.assistant_name(cfg), author_id=None, ai=True))
         except (ollama.OllamaError, LookupError) as e:
             job.status, job.error = "error", str(e)
         except Exception as e:
@@ -185,7 +185,7 @@ async def run_job(job_id: int) -> None:
             comment = None
             if job.kind in ("event", "reply") and job.status == "done":
                 comment = {"device_id": job.device_id, "service_id": job.service_id, "event_time": job.event_time,
-                           "body": job.result, "author": AI_AUTHOR, "author_id": None, "ai": True}
+                           "body": job.result, "author": context.assistant_name(cfg), "author_id": None, "ai": True}
             device_id = job.device_id
             await s.rollback()
             if not await save_result(job_id, fields, comment):

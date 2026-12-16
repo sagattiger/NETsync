@@ -1,3 +1,4 @@
+import type { MapStyle } from "./lib/mapTheme";
 export const STATES = ["OK", "WARN", "CRIT", "UNKNOWN"] as const;
 export type StateName = (typeof STATES)[number];
 
@@ -97,7 +98,7 @@ export interface Widget {
   // map
   center?: [number, number] | null;
   zoom?: number | null;
-  map_style?: "night" | "light" | "auto" | null;
+  map_style?: MapStyle | null;
   hide_sites?: boolean | null;
   compact?: boolean | null;
   // UI kit widgets

@@ -32,6 +32,7 @@ function SyslogAI({ m, onOpen }: { m: SyslogMsg; onOpen: () => void }) {
 
 /** Inline AI explanation under a syslog row. */
 function SyslogAIDetail({ jobId }: { jobId: number }) {
+  const ai = useAI();
   const { data: job } = useAIJob(jobId);
   return (
     <div className="max-w-3xl py-2 flex gap-3">
@@ -39,7 +40,7 @@ function SyslogAIDetail({ jobId }: { jobId: number }) {
         <Icon name="sparkles" className="w-3.5 h-3.5" />
       </span>
       <div className="flex-1 min-w-0">
-        <div className="text-xs mb-1.5"><span className="font-medium text-strong">NETsync AI</span>
+        <div className="text-xs mb-1.5"><span className="font-medium text-strong">{ai?.name || "NETsync AI"}</span>
           <span className="ml-2 text-xxs font-semibold px-1.5 rounded bg-accent/15 text-accent">AI</span></div>
         <AIResult job={job} />
       </div>

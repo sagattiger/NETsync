@@ -13,6 +13,11 @@ SEVERITY = ["emergency", "alert", "critical", "error", "warning", "notice", "inf
 VIRT = {"lxc": "LXC container on a Proxmox VE host (shares the host kernel)", "vm": "virtual machine"}
 
 
+def assistant_name(cfg: dict[str, Any], default: str = "NETsync AI") -> str:
+    """The name from the settings on one line (it goes into prompts and comment authors)."""
+    return " ".join(str(cfg.get("assistant_name") or "").split())[:40] or default
+
+
 def system_prompt(cfg: dict[str, Any]) -> str:
     extra = (cfg.get("extra_instructions") or "").strip()
     return (

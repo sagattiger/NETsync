@@ -152,6 +152,7 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const loc = useLocation();
   const chat = useChat();
+  const name = useAI()?.name || "AI coworker";
   const [convId, setConvId] = useState<number | null>(() => Number(store.get(CONV_KEY)) || null);
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState("");
@@ -230,7 +231,7 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
       }, ctrl.signal);
     } catch (e: any) {
       if (e?.name !== "AbortError") {
-        setError(e?.message || "The AI coworker did not answer");
+        setError(e?.message || `${name} did not answer`);
         setMsgs((m) => m.filter((x) => x.id !== live && !(x.id === tmp)));
         setInput(text);
       }
@@ -268,7 +269,7 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
       <div className="h-14 shrink-0 flex items-center gap-1 px-3 border-b border-line">
         <span className="w-7 h-7 rounded-lg bg-accent/15 text-accent flex items-center justify-center shrink-0"><Icon name="sparkles" className="w-4 h-4" /></span>
         <div className="min-w-0 flex-1 ml-1.5">
-          <div className="text-sm font-semibold text-strong leading-tight">AI coworker</div>
+          <div className="text-sm font-semibold text-strong leading-tight truncate">{name}</div>
           <div className="text-xxs text-muted truncate">{chat?.model ?? "local model"} · read-only tools</div>
         </div>
         <button className={`${iconBtn} ${showHistory ? "bg-active text-strong" : ""}`} title="Earlier chats" onClick={() => setShowHistory((s) => !s)}><Icon name="list" className="w-4 h-4" /></button>
@@ -335,7 +336,7 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
           <textarea ref={inputRef} rows={1} value={input} maxLength={4000}
             onChange={(e) => { setInput(e.target.value); e.target.style.height = "auto"; e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`; }}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }}
-            placeholder={busy ? "Answering…" : "Ask the AI coworker…"}
+            placeholder={busy ? "Answering…" : `Ask ${name}…`}
             className="flex-1 resize-none bg-transparent outline-none text-sm py-1 max-h-40 text-strong placeholder:text-muted" />
           {busy ? (
             <button type="button" onClick={() => abort.current?.abort()} title="Stop following (the answer is still saved)"

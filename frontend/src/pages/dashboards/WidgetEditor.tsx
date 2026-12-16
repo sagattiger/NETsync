@@ -7,6 +7,7 @@ import { Preset, usePresets } from "../../presets";
 import { CHART_STYLES } from "../../lib/chartTheme";
 import { autoTitle, useComponents, useDevices, useProbes } from "./WidgetView";
 import { REGIONS } from "../../components/WorldMap";
+import { MAP_STYLES, type MapStyle } from "../../lib/mapTheme";
 
 const TYPES: [WidgetType, string, string][] = [
   ["graph", "Graph", "Interface traffic, CPU, latency, probes…"],
@@ -393,9 +394,11 @@ export default function WidgetEditor({ initial, isPublic, onSave, onClose }: {
               <div className="text-xs text-muted mt-1">You can still zoom and drag the map.</div>
             </div>
             <div>
-              <label className="label">Look</label>
-              <Segmented value={w.map_style ?? "auto"} onChange={(v) => set({ map_style: v === "auto" ? null : v })}
-                options={[["auto", "Follow theme"], ["night", "Night"], ["light", "Light"]]} />
+              <label className="label">Colours</label>
+              <select className="input w-full" value={w.map_style ?? "auto"} onChange={(e) => set({ map_style: e.target.value === "auto" ? null : e.target.value as MapStyle })}>
+                {MAP_STYLES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+              </select>
+              <div className="text-xs text-muted mt-1">Chart colours follows your palette in Settings → Charts.</div>
             </div>
             <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
               <input type="checkbox" className="accent-accent" checked={!w.hide_sites} onChange={(e) => set({ hide_sites: e.target.checked ? null : true })} />

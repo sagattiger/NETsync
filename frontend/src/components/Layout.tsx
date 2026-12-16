@@ -181,11 +181,11 @@ function Sidebar({ me, collapsed, onToggle, onNavigate, mobile }: {
           {!collapsed && <><span className="flex-1 text-left">Search</span><kbd className="text-xxs text-muted border border-line rounded px-1">Ctrl K</kbd></>}
         </button>
         {chat?.enabled && (
-          <button onClick={() => { chat.toggle(); onNavigate?.(); }} title={collapsed ? "AI coworker" : undefined}
+          <button onClick={() => { chat.toggle(); onNavigate?.(); }} title={collapsed ? ai?.name || "AI coworker" : undefined}
             className={`w-full flex items-center gap-3 rounded-lg text-sm transition-colors ${collapsed ? "justify-center h-10 w-10 mx-auto" : "px-3 h-9"} ${
               chat.open ? "bg-accent/15 text-accent font-medium" : "text-fg2 hover:bg-active/50 hover:text-strong"}`}>
             <Icon name="sparkles" className="w-[18px] h-[18px] shrink-0" />
-            {!collapsed && <span className="flex-1 text-left">AI coworker</span>}
+            {!collapsed && <span className="flex-1 text-left truncate">{ai?.name || "AI coworker"}</span>}
           </button>
         )}
         {main.map((i) => <NavEntry key={i.to} item={i} collapsed={collapsed} onNavigate={onNavigate} />)}
@@ -199,7 +199,7 @@ function Sidebar({ me, collapsed, onToggle, onNavigate, mobile }: {
       <div className={`shrink-0 p-3 flex ${collapsed ? "flex-col items-center gap-1" : "items-center justify-between"}`}>
         {isAdmin && (
           <Link to="/setup/plugins?configure=ai" onClick={onNavigate} className={`${tool} ${ai?.enabled ? "text-accent" : ""}`}
-            title={ai?.enabled ? `AI assistant · ${ai.model}` : "AI assistant (off)"}>
+            title={ai?.enabled ? `${ai.name || "AI assistant"} · ${ai.model}` : "AI assistant (off)"}>
             <Icon name="sparkles" className="w-[18px] h-[18px]" />
           </Link>
         )}

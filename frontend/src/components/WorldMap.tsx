@@ -2,7 +2,7 @@
  *
  *  Devices: green = up without problems, yellow = open problems (count shown), red = down.
  *  Devices at the same place (same site, or same coordinates) are one marker; clicking it lists them in a grid.
- *  Sites and data centers are blue buildings; hovering shows only the site name. */
+ *  Sites and data centers are buildings in the map theme's colour; hovering shows only the site name. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -12,6 +12,9 @@ import { api } from "../api";
 import { useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { hostTone } from "./ui";
+import { withAlpha } from "../lib/chartTheme";
+import { mapTheme, type MapStyle } from "../lib/mapTheme";
+import { useChartPrefs } from "../lib/useChartPrefs";
 
 export interface MapDevice {
   id: number; hostname: string; status: number; disabled: boolean; os: string | null; device_type: string | null;
@@ -33,7 +36,7 @@ export const REGIONS: Record<string, { label: string; center: [number, number]; 
 
 // a small building (data center / site)
 const BUILDING = "path://M3 22V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v5h5a1 1 0 0 1 1 1v13h1v2H2v-2h1Zm2 0h3v-4h4v4h1V4H5v18Zm10 0h4V10h-4v12ZM7 6h2v2H7V6Zm4 0h2v2h-2V6ZM7 10h2v2H7v-2Zm4 0h2v2h-2v-2Zm-4 4h2v2H7v-2Zm4 0h2v2h-2v-2Zm6-2h2v2h-2v-2Zm0 4h2v2h-2v-2Z";
-const GREEN = "#22c55e", YELLOW = "#f5b83d", RED = "#ef4444", BLUE = "#3b82f6";
+const GREEN = "#22c55e", YELLOW = "#f5b83d", RED = "#ef4444";
 
 let loading: Promise<void> | null = null;
 
@@ -85,7 +88,7 @@ export function groupDevices(devices: MapDevice[], sites: MapSite[]): Group[] {
 }
 
 export function WorldMap({ height = 420, center, zoom, style = "auto", hideSites = false }: {
-  height?: number; center?: [number, number] | null; zoom?: number | null; style?: "night" | "light" | "auto" | null; hideSites?: boolean | null;
+  height?: number; center?: [number, number] | null; zoom?: number | null; style?: MapStyle | null; hideSites?: boolean | null;
 }) {
   const { theme } = useTheme();
   const [ready, setReady] = useState(false);
@@ -93,7 +96,9 @@ export function WorldMap({ height = 420, center, zoom, style = "auto", hideSites
   const box = useRef<HTMLDivElement>(null);
   const { data } = useQuery({ queryKey: ["map"], queryFn: () => api<MapData>("/map"), refetchInterval: 30_000 });
   useEffect(() => { loadWorld().then(() => setReady(true)); }, []);
-  const night = style === "night" || (style !== "light" && theme === "dark");
+  const chartKey = useChartPrefs();
+  const look = useMemo(() => mapTheme(style, theme), [style, theme, chartKey]);
+  const night = look.dark;
 
   const groups = useMemo(() => groupDevices(data?.devices ?? [], data?.sites ?? []), [data]);
   const totals = useMemo(() => {
@@ -117,7 +122,7 @@ export function WorldMap({ height = 420, center, zoom, style = "auto", hideSites
         formatter: g.down ? `${g.down} down` : g.problems ? `${g.problems}` : `${g.devices.length}`,
         position: g.devices.length > 1 && !g.problems && !g.down ? "inside" : "right",
         color: g.down ? RED : g.problems ? YELLOW : "#fff", fontWeight: 700, fontSize: 11,
-        textBorderColor: night ? "#020617" : "#fff", textBorderWidth: 3,
+        textBorderColor: night ? look.sea : "#fff", textBorderWidth: 3,
       },
     }));
     const sites = hideSites ? [] : (data?.sites ?? []);
@@ -128,9 +133,7 @@ export function WorldMap({ height = 420, center, zoom, style = "auto", hideSites
       return dc ? { coords: [[s.lon, s.lat], [dc.lon, dc.lat]] } : null;
     }).filter(Boolean) : [];
     return {
-      backgroundColor: night
-        ? new echarts.graphic.RadialGradient(0.5, 0.35, 0.9, [{ offset: 0, color: "#0b1d3a" }, { offset: 1, color: "#020617" }])
-        : "#eef4fb",
+      backgroundColor: look.sea,
       tooltip: {
         trigger: "item", confine: true,
         formatter: (p: any) => {
@@ -146,19 +149,19 @@ export function WorldMap({ height = 420, center, zoom, style = "auto", hideSites
         map: "world", roam: true, center: center ?? REGIONS.world.center, zoom: zoom ?? REGIONS.world.zoom,
         scaleLimit: { min: 0.8, max: 60 }, silent: true,
         itemStyle: night
-          ? { areaColor: "#0d2747", borderColor: "rgba(56,189,248,.45)", borderWidth: 0.6, shadowColor: "rgba(56,189,248,.35)", shadowBlur: 6 }
-          : { areaColor: "#d9e3ee", borderColor: "#9fb2c8", borderWidth: 0.5 },
+          ? { areaColor: look.land, borderColor: withAlpha(look.border, 0.45), borderWidth: 0.6, shadowColor: withAlpha(look.border, 0.35), shadowBlur: 6 }
+          : { areaColor: look.land, borderColor: look.border, borderWidth: 0.5 },
       },
       series: [
         ...(links.length ? [{
           name: "links", type: "lines", coordinateSystem: "geo", silent: true, zlevel: 1,
-          effect: { show: night, period: 5, trailLength: 0.35, symbolSize: 2.5, color: "#7dd3fc" },
-          lineStyle: { color: night ? "rgba(56,189,248,.55)" : "rgba(59,130,246,.45)", width: 1.1, curveness: 0.25 },
+          effect: { show: night, period: 5, trailLength: 0.35, symbolSize: 2.5, color: look.link },
+          lineStyle: { color: withAlpha(look.link, 0.5), width: 1.1, curveness: 0.25 },
           data: links,
         }] : []),
         ...(sites.length ? [{
           name: "sites", type: "scatter", coordinateSystem: "geo", symbol: BUILDING, symbolSize: 20, zlevel: 2,
-          itemStyle: { color: BLUE, shadowBlur: night ? 14 : 0, shadowColor: "rgba(59,130,246,.9)" },
+          itemStyle: { color: look.site, shadowBlur: night ? 14 : 0, shadowColor: withAlpha(look.site, 0.9) },
           data: sites.map((s) => ({ name: s.name, value: [s.lon, s.lat], site: s })),
         }] : []),
         { name: "devices", type: "scatter", coordinateSystem: "geo", zlevel: 3, data: statusData.filter((d) => d.group.level < 2) },
@@ -166,7 +169,7 @@ export function WorldMap({ height = 420, center, zoom, style = "auto", hideSites
           data: statusData.filter((d) => d.group.level === 2) },
       ],
     };
-  }, [ready, groups, data, night, center, zoom, hideSites]);
+  }, [ready, groups, data, night, look, center, zoom, hideSites]);
 
   const onClick = (p: any) => {
     const rect = box.current?.getBoundingClientRect();
@@ -189,7 +192,7 @@ export function WorldMap({ height = 420, center, zoom, style = "auto", hideSites
         <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: GREEN }} />OK {totals.ok}</span>
         <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: YELLOW }} />Problems {totals.warn}{totals.problems ? ` (${totals.problems})` : ""}</span>
         <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: RED }} />Down {totals.down}</span>
-        {!hideSites && !!data?.sites.length && <span className="flex items-center gap-1.5"><span style={{ color: BLUE }}><Icon name="server" className="w-3 h-3" /></span>Sites {data.sites.length}</span>}
+        {!hideSites && !!data?.sites.length && <span className="flex items-center gap-1.5"><span style={{ color: look.site }}><Icon name="server" className="w-3 h-3" /></span>Sites {data.sites.length}</span>}
       </div>
       {!!data?.unplaced && (
         <Link to="/settings/sites" className={`absolute right-3 bottom-3 text-xs px-3 py-1.5 rounded-lg backdrop-blur hover:underline ${night ? "bg-black/40 text-slate-300" : "bg-white/80 text-muted"}`}>
@@ -208,7 +211,7 @@ export function WorldMap({ height = 420, center, zoom, style = "auto", hideSites
         <div className="absolute z-10 w-[min(26rem,calc(100%-1.5rem))] max-h-[80%] overflow-auto card shadow-2xl p-3"
           style={{ left: Math.min(open.x + 12, (box.current?.clientWidth ?? 400) - 420 > 0 ? open.x + 12 : 12), top: Math.max(12, Math.min(open.y - 20, height - 260)) }}>
           <div className="flex items-center gap-2 mb-2">
-            {open.g.site ? <span style={{ color: BLUE }}><Icon name="server" className="w-4 h-4" /></span> : <Icon name="globe" className="w-4 h-4 text-muted" />}
+            {open.g.site ? <span style={{ color: look.site }}><Icon name="server" className="w-4 h-4" /></span> : <Icon name="globe" className="w-4 h-4 text-muted" />}
             <div className="min-w-0 flex-1">
               <div className="text-sm font-semibold text-strong truncate">{open.g.site?.name ?? open.g.devices[0]?.location ?? "Devices here"}</div>
               <div className="text-xxs text-muted">{open.g.site ? (open.g.site.kind === "datacenter" ? "Data center" : "Site") : `${open.g.lat.toFixed(4)}, ${open.g.lon.toFixed(4)}`}
