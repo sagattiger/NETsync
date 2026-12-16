@@ -22,6 +22,7 @@ PERSONALITY_WORDS = 80
 STOP = set("""a an and any are as at be been by can could did do does for from had has have how i if in into is it its
 me my no not of on or our please show so tell than that the their them then there these they this to us was we were
 what when where which who why will with you your device devices
+open now right current currently problem problems alert alerts happen happened last today yesterday week month
 ao aos as com como da das de do dos e ela ele em essa esse esta este eu foi isso isto mais mas me meu minha na nas
 no nos não o os ou para pela pelo por qual quais quando que quem se sem ser seu sua são tem um uma""".split())
 
@@ -116,7 +117,7 @@ def may_edit(user) -> bool:
     return user is not None and user.role in (Role.ADMIN, Role.OPERATOR)
 
 
-def names_hidden(text: str, hidden: set[str]) -> bool:
+def mentions(text: str, hidden: set[str]) -> bool:
     low = text.lower()
     return any(re.search(rf"(?<![\w-]){re.escape(h)}(?![\w-])", low) for h in hidden)
 
@@ -139,7 +140,16 @@ async def load(session, user) -> list[tuple[AIMemory, str | None]]:
         if did not in seen:
             hidden |= {n for n in (host.lower(), host.lower().split(".")[0]) if len(n) >= 3}
     return [(f, host) for f, host in facts
-            if (f.device_id is None or f.device_id in seen) and not names_hidden(f.text, hidden)]
+            if (f.device_id is None or f.device_id in seen) and not mentions(f.text, hidden)]
+
+
+async def hosts_in(session, notes: list[str]) -> list[str]:
+    """Real hostnames the notes mention: the only words of a note the model may use as a device name."""
+    if not notes:
+        return []
+    text = " ".join(notes)
+    return [h for h in await session.scalars(select(Device.hostname))
+            if mentions(text, {n for n in (h.lower(), h.lower().split(".")[0]) if len(n) >= 3})]
 
 
 async def check_always(session, text: str, skip_id: int | None = None) -> None:

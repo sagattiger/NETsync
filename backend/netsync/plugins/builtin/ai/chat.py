@@ -101,6 +101,10 @@ def mentioned(value: str, text: str) -> bool:
 
 def guard_device(args: dict, schema: dict, said: str, page_host: str | None) -> dict:
     """Replace or drop a 'device' argument nobody mentioned: the page's device, or no device when it's optional."""
+    query = args.get("query")
+    if isinstance(query, str) and "query" not in (schema.get("required") or []) and not mentioned(query, said) \
+            and not (page_host and mentioned(query, page_host.lower())):
+        args = {k: v for k, v in args.items() if k != "query"}  # e.g. "Home", from the name of the page
     dev = args.get("device")
     if not isinstance(dev, str) or "device" not in (schema.get("properties") or {}):
         return args
@@ -254,10 +258,11 @@ class Turn:
                 return answer
             facts = await memory.load(s, self.actor.user)
             notes = memory.relevant(facts, self.text, self.page_host)
+            known_hosts = await memory.hosts_in(s, [*memory.always(facts), *notes])
         # everything said so far: device names the model uses must come from here (or the page)
         self.said = " ".join(r.content for r in rows if r.role in ("user", "assistant")).lower()
         self.said += " " + " ".join(json.dumps(r.result or {}, default=str) for r in rows if r.role == "tool").lower()
-        self.said += " " + " ".join([*memory.always(facts), *notes]).lower()
+        self.said += " " + " ".join(known_hosts).lower()
         # rows already holds this turn's question (saved before the turn started); the page and time go with it
         # rather than in the system prompt, which keeps the prompt prefix cacheable
         now = datetime.now(UTC)

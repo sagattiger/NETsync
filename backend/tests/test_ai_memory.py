@@ -109,3 +109,22 @@ def test_this_router_is_saved_for_the_device_on_screen(monkeypatch):
     out = asyncio.run(memory.run_command(None, op, ("remember", "this router is in rack 3"), (9, "rou001")))
     asyncio.run(memory.run_command(None, op, ("remember", "Vivo is the provider"), (9, "rou001")))
     assert saved == [9, None] and out == "Saved to memory: rou001: this router is in rack 3"
+
+
+def test_only_real_hostnames_in_notes_count_as_devices():
+    db = Db([], ["rou001.lan", "sw2.lan"], [])
+    assert asyncio.run(memory.hosts_in(db, ["Vivo: the core router is rou001"])) == ["rou001.lan"]
+    assert asyncio.run(memory.hosts_in(db, [])) == []
+
+
+def test_general_questions_do_not_pull_notes():
+    facts = [fact(1, "support phone is open 24/7")]
+    assert memory.relevant(facts, "What problems are open right now?") == []
+    assert memory.relevant(facts, "when is support open?")
+
+
+def test_a_search_word_nobody_typed_is_dropped():
+    schema = {"properties": {"query": {}, "only_problems": {}}}
+    args = {"query": "Home", "only_problems": True}
+    assert chat.guard_device(args, schema, "which devices have problems?", None) == {"only_problems": True}
+    assert chat.guard_device({"query": "debian"}, schema, "list the debian servers", None) == {"query": "debian"}
