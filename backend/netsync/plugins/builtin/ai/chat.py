@@ -108,7 +108,9 @@ def guard_device(args: dict, schema: dict, said: str, page_host: str | None) -> 
     dev = args.get("device")
     if not isinstance(dev, str) or "device" not in (schema.get("properties") or {}):
         return args
-    if mentioned(dev, said) or (page_host and mentioned(dev, page_host.lower())):
+    invented_id = dev.strip().isdigit() and "device" not in (schema.get("required") or []) \
+        and not re.search(rf"(?<!\d){dev.strip()}(?!\d)", said)  # small models fill in "1234567890"
+    if (mentioned(dev, said) and not invented_id) or (page_host and mentioned(dev, page_host.lower())):
         return args
     if page_host:
         return {**args, "device": page_host}

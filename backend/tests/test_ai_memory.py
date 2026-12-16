@@ -128,3 +128,9 @@ def test_a_search_word_nobody_typed_is_dropped():
     args = {"query": "Home", "only_problems": True}
     assert chat.guard_device(args, schema, "which devices have problems?", None) == {"only_problems": True}
     assert chat.guard_device({"query": "debian"}, schema, "list the debian servers", None) == {"query": "debian"}
+
+
+def test_an_invented_device_number_is_dropped():
+    schema = {"properties": {"device": {}, "limit": {}}}
+    assert chat.guard_device({"device": "1234567890"}, schema, "what problems are open?", None) == {}
+    assert chat.guard_device({"device": "12"}, schema, "problems on device 12?", None) == {"device": "12"}
