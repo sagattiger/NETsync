@@ -151,6 +151,7 @@ Field notes:
   - The series `name` defaults to the probe's name. A probe's **target, URL, headers, body and raw error text are
     never included**; if a probe's name contains its target (e.g. "8.8.8.8" or "example.com"), the generic title
     (graph name) and series key are used instead.
+- A device widget's `status` is `up`, `down`, or `ignored` when the device isn't monitored (its `state` is then `UNKNOWN`).
 - **Uptime widgets** (`"type": "uptime"`) are one status-page row: the heartbeat bars and uptime % of a probe.
 
   ```json

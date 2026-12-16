@@ -77,9 +77,9 @@ def svc(id, device_id, name, state, component_id=None):
 @pytest.fixture
 def kit():
     devices = {1: SimpleNamespace(id=1, hostname="edge.internal", ip="10.0.0.1", status=State.OK, uptime=1,
-                                  device_type="router"),
+                                  device_type="router", disabled=False),
                2: SimpleNamespace(id=2, hostname="pve-host.lan", ip="10.0.0.2", status=State.OK, uptime=1,
-                                  device_type="server")}
+                                  device_type="server", disabled=False)}
     probes = {5: SimpleNamespace(id=5, device_id=50, name="Google", target="dns.google", kind="icmp"),
               6: SimpleNamespace(id=6, device_id=60, name="8.8.4.4", target="8.8.4.4", kind="icmp")}
     services = [

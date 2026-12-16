@@ -94,10 +94,10 @@ async def find_devices(ctx: ToolContext, a: dict) -> dict:
     for d in devices:
         c = counts.get(d.id, {})
         problems = c.get("WARN", 0) + c.get("CRIT", 0)
-        if a.get("only_problems") and not problems and d.status == State.OK:
+        if a.get("only_problems") and (d.disabled or (not problems and d.status == State.OK)):
             continue
         out.append({"id": d.id, "hostname": d.hostname, "type": d.device_type, "os": d.os,
-                    "reachable": d.status == State.OK, "services": c})
+                    "reachable": d.status == State.OK, "services": c, **({"ignored": True} if d.disabled else {})})
     return {"count": len(out), "devices": out[: a["limit"]]}
 
 
@@ -129,7 +129,8 @@ async def device_overview(ctx: ToolContext, a: dict) -> dict:
 async def list_problems(ctx: ToolContext, a: dict) -> dict:
     async with SessionLocal() as s:
         allowed = await allowed_devices(s, ctx)
-        q = select(Service, Device.hostname).join(Device, Device.id == Service.device_id).where(Service.state.in_([1, 2, 3]))
+        q = select(Service, Device.hostname).join(Device, Device.id == Service.device_id).where(
+            Service.state.in_([1, 2, 3]), Device.disabled.is_(False))
         if a.get("device"):
             d = await resolve_device(s, ctx, a["device"])
             q = q.where(Service.device_id == d.id)

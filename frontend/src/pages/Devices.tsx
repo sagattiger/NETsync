@@ -5,7 +5,7 @@ import { api, Device, fmtAgo, fmtUptime, Group, logoSrc, Me } from "../api";
 import { Icon } from "../components/Icon";
 import { Page, PageHeader } from "../components/Layout";
 import { osLabel, VendorLogo, VirtBadge } from "../components/VendorLogo";
-import { Card, Empty, hideLg, hideMd, hideSm, Modal, Segmented, StateBadge, hostTone } from "../components/ui";
+import { Card, Empty, hideLg, hideMd, hideSm, Modal, Segmented, DeviceBadge, hostTone } from "../components/ui";
 
 function Counts({ d }: { d: Device }) {
   const pill = (n: number | undefined, cls: string) =>
@@ -91,7 +91,7 @@ export default function Devices() {
                     <td className={`text-right tabular-nums ${hideLg}`}>{d.ports ?? 0}</td>
                     <td className={`text-xs tabular-nums text-fg2 ${hideLg}`}>{fmtUptime(d.uptime)}</td>
                     <td className={`text-xs text-muted ${hideMd}`}>{fmtAgo(d.last_polled)}</td>
-                    <td className="text-right"><StateBadge state={d.status} small /></td>
+                    <td className="text-right"><DeviceBadge device={d} small /></td>
                   </tr>
                 ))}
               </tbody>

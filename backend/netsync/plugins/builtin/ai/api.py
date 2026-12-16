@@ -194,7 +194,7 @@ async def insights(user: StaffUser, session: Session, limit: int = 12):
         .join(Device, Device.id == AIJob.device_id)
         .join(Service, Service.id == AIJob.service_id)
         .join(StateChange, and_(StateChange.service_id == AIJob.service_id, StateChange.time == AIJob.event_time))
-        .where(AIJob.kind == "event", AIJob.status == "done")
+        .where(AIJob.kind == "event", AIJob.status == "done", Device.disabled.is_(False))
         .order_by(AIJob.finished_at.desc())
         .limit(min(limit, 50) * 3)
     )

@@ -89,3 +89,10 @@ or write `remember that …` in the chat. On a device page, `remember that this 
   their groups. Passwords and keys are refused; keep those in the IP Book.
 - The **Personality** (Setup → AI assistant → Chat) sets the tone; the first 80 words are used.
 - Memory is used in the chat only, not in the AI's comments on events, because customers can read those.
+
+## Ignoring a device
+
+Device → Settings → **Ignore this device**, for something you switched off on purpose. It is no longer polled or pinged, sends no
+alerts, and is left out of Problems, the Home counters, the maps, public dashboards and the AI's answers. It stays in the Devices
+list marked **IGNORED**, with its history. The ignored time doesn't count in the monthly report; problems from before it do.
+**Monitor again** brings it back.

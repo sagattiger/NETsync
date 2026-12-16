@@ -32,6 +32,7 @@ from netsync.models import (
     SyslogMessage,
     TerminalSession,
     User,
+    ignored_services,
 )
 from netsync.plugins.registry import registry
 
@@ -189,11 +190,11 @@ async def about(user: CurrentUser, session: Session):
         "redis": redis_info,
         "counts": {
             "devices": await count(Device),
-            "devices_down": await count(Device, Device.status == 2),
+            "devices_down": await count(Device, Device.status == 2, Device.disabled.is_(False)),
             "components": await count(Component, Component.deleted.is_(False)),
             "ports": await count(Component, Component.kind == "port", Component.deleted.is_(False)),
             "services": await count(Service),
-            "services_problems": await count(Service, Service.state > 0),
+            "services_problems": await count(Service, Service.state > 0, Service.id.notin_(ignored_services())),
             "events": await count(StateChange),
             "events_24h": await count(StateChange, StateChange.time >= day_ago),
             "syslog": await count(SyslogMessage),

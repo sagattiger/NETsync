@@ -58,7 +58,7 @@ def test_presets_are_well_formed():
 # --------------------------------------------------------------------------- payload
 
 def device(id, hostname, ip, status=State.OK, device_type="router"):
-    return SimpleNamespace(id=id, hostname=hostname, ip=ip, status=status, uptime=3600, device_type=device_type,
+    return SimpleNamespace(id=id, hostname=hostname, ip=ip, status=status, uptime=3600, disabled=False, device_type=device_type,
                            sys_descr=f"Linux {hostname} 6.8.0", sys_name=hostname)
 
 

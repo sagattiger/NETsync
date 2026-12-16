@@ -8,7 +8,7 @@ import { Icon } from "../components/Icon";
 import { MetricChart } from "../components/MetricChart";
 import ServiceTable from "../components/ServiceTable";
 import { osLabel, VendorLogo, VirtBadge } from "../components/VendorLogo";
-import { Bar, Card, Empty, Segmented, StateBadge, StateDot, stateText, hostTone } from "../components/ui";
+import { Bar, Card, Empty, DeviceBadge, Segmented, StateDot, stateText, hostTone } from "../components/ui";
 import { SyslogTable } from "./Syslog";
 import EventsTab from "./device/EventsTab";
 import NotesTab from "./device/NotesTab";
@@ -116,7 +116,7 @@ export default function DevicePage() {
     ["syslog", "Syslog"],
     ...(canEdit ? [["settings", "Settings"] as [string, string]] : []),
   ];
-  const worst = services.reduce((w, s) => Math.max(w, s.state), 0);
+  const worst = device.disabled ? 0 : services.reduce((w, s) => Math.max(w, s.state), 0);
   const showRange = ["overview", "ports", "health", "graphs", "netstat", ...pluginTabs.map((t) => t.id)].includes(tab);
 
   /** Ask the worker to rediscover / poll, then wait until it has finished before refreshing the page. */
@@ -158,9 +158,8 @@ export default function DevicePage() {
               <BackLink to="/devices" label="Devices" />
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <h1 className={`text-xl font-semibold text-strong tracking-tight truncate ${hostTone({ ...device, services_warn: services.filter((x) => x.state === 1).length, services_crit: services.filter((x) => x.state === 2).length })}`}>{device.hostname}</h1>
-                <StateBadge state={device.status} />
+                <DeviceBadge device={device} />
                 <VirtBadge virtualization={device.virtualization} />
-                {device.disabled && <span className="text-xxs px-2 py-0.5 rounded-pill bg-chip text-fg2">Disabled</span>}
               </div>
               <div className="text-xs text-muted mt-1 line-clamp-2 md:line-clamp-1">{device.sys_descr}</div>
             </div>
@@ -351,7 +350,7 @@ function OverviewTab({ device, components, services, range }: { device: Device; 
       </div>
       <div className="xl:col-span-2 space-y-4">
         <Card title={`Problems · ${problems.filter((p) => !p.resolved).length}`}>
-          {problems.length ? <ServiceTable services={problems} problems /> : <Empty>No problems on this device</Empty>}
+          {problems.length ? <ServiceTable services={problems} problems /> : <Empty>{device.disabled ? "This device is ignored. The values on this page are from its last check." : "No problems on this device"}</Empty>}
         </Card>
         {hasCpu && (
           <Card title={<>Processor <span className="font-normal text-muted ml-1">{cpuLine(components) ?? (device.virtualization === "lxc" ? "used by this container" : "")}</span></>} flush={false}>
@@ -419,7 +418,7 @@ function SettingsTab({ device, isAdmin }: { device: Device; isAdmin: boolean }) 
   }
   async function toggle() {
     await api(`/devices/${device.id}`, { method: "PATCH", body: { disabled: !device.disabled } });
-    qc.invalidateQueries({ queryKey: ["device", device.id] });
+    for (const key of ["device", "devices", "overview", "problems", "problem-history", "map"]) qc.invalidateQueries({ queryKey: [key] });
   }
   async function remove() {
     if (!confirm(`Delete ${device.hostname} and all its data?`)) return;
@@ -462,10 +461,13 @@ function SettingsTab({ device, isAdmin }: { device: Device; isAdmin: boolean }) 
           <input className="input w-full" type="password" value={community} onChange={(e) => setCommunity(e.target.value)} /></div>
         <div className="flex flex-wrap gap-2 items-center">
           <button className="btn btn-primary" onClick={save}>Save</button>
-          <button className="btn" onClick={toggle}>{device.disabled ? "Enable polling" : "Disable polling"}</button>
+          <button className="btn" onClick={toggle}>{device.disabled ? "Monitor again" : "Ignore this device"}</button>
           {isAdmin && <button className="btn text-crit hover:bg-crit/10 border-crit/40" onClick={remove}>Delete device</button>}
           {msg && <span className="text-ok text-xs">{msg}</span>}
         </div>
+        <div className="text-xs text-muted">{device.disabled
+          ? "This device is ignored: it isn't checked, sends no alerts and doesn't appear in problems or on the map."
+          : "An ignored device isn't checked, sends no alerts and doesn't appear in problems or on the map. Its history is kept, and the ignored time doesn't count in monthly reports."}</div>
         <div className="text-xs text-muted">Thresholds are managed centrally in <Link className="link" to="/setup/rules">Threshold rules</Link>.</div>
         <div className="border-t border-line pt-4">
           <label className="label">Position on the world map</label>

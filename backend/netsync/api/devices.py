@@ -14,7 +14,18 @@ from netsync.api.schemas import (
     DeviceUpdate,
     ServiceOut,
 )
-from netsync.models import Component, Device, DeviceGroup, Role, Service, Site, State, StateChange, real_device
+from netsync.models import (
+    Component,
+    Device,
+    DeviceGroup,
+    Downtime,
+    Role,
+    Service,
+    Site,
+    State,
+    StateChange,
+    real_device,
+)
 from netsync.poller.worker import enqueue_job
 
 router = APIRouter(prefix="/devices", tags=["devices"])
@@ -43,7 +54,10 @@ async def list_devices(user: CurrentUser, session: Session, q: str | None = None
                 *[func.sum(case((Service.state == s, 1), else_=0)).label(s.name) for s in State],
             ).where(Service.device_id.in_(ids)).group_by(Service.device_id)
         )
+        ignored = {d.id for d in devices if d.disabled}
         for r in rows:
+            if r.device_id in ignored:
+                continue  # frozen at their last state: not problems
             counts[r.device_id] = {f"services_{s.name.lower()}": getattr(r, s.name) or 0 for s in State}
         ports = await session.execute(
             select(Component.device_id, func.count()).where(
@@ -76,6 +90,20 @@ async def get_device(device_id: int, user: CurrentUser, session: Session):
     return await get_device_for(session, user, device_id)
 
 
+def set_ignored(session, device: Device, ignored: bool, author: str) -> None:
+    """Ignore a device, or monitor it again. The ignored time is kept as maintenance, so the monthly report
+    leaves it out even after the device is back."""
+    now = datetime.now(UTC)
+    if ignored and not device.disabled:
+        device.disabled_at = now
+    elif not ignored and device.disabled:
+        since = device.disabled_at or device.last_polled
+        if since and since < now:
+            session.add(Downtime(device_id=device.id, start=since, end=now, author=author, comment="Ignored (not monitored)"))
+        device.disabled_at = None
+    device.disabled = ignored
+
+
 @router.patch("/{device_id}", response_model=DeviceOut)
 async def update_device(device_id: int, body: DeviceUpdate, session: Session, user=require(Role.OPERATOR)):
     device = await get_device_for(session, user, device_id)
@@ -101,6 +129,8 @@ async def update_device(device_id: int, body: DeviceUpdate, session: Session, us
         if hid is not None and (hid == device.id or await session.get(Device, hid) is None):
             raise HTTPException(400, "Hypervisor device not found")
         device.hypervisor_id, device.hypervisor_source, device.guest_id = hid, "manual", None
+    if "disabled" in data:
+        set_ignored(session, device, bool(data.pop("disabled")), user.username)
     for k, v in data.items():
         setattr(device, k, v)
     await session.commit()

@@ -139,7 +139,7 @@ def svc(id, device_id, name, state, value=None, component_id=None):
 @pytest.fixture
 def probe_dash():
     devices = {1: SimpleNamespace(id=1, hostname="edge.internal", ip="10.0.0.1", status=State.OK, uptime=1,
-                                  device_type="router")}
+                                  device_type="router", disabled=False)}
     probe = SimpleNamespace(id=5, device_id=50, name="Google", target="dns.google", kind="icmp")
     named_by_ip = SimpleNamespace(id=6, device_id=60, name="8.8.4.4", target="8.8.4.4", kind="icmp")
     services = [

@@ -158,6 +158,13 @@ async def build(session, group: DeviceGroup, start: datetime, end: datetime, lab
         iv = (max(dt.start, start), min(dt.end, end))
         (maint_service.setdefault(dt.service_id, []) if dt.service_id else maint_device.setdefault(dt.device_id, [])).append(iv)
 
+    # ignored devices: the time since they were ignored doesn't count (earlier problems do)
+    for d in devices:
+        if d.disabled:
+            since = max(d.disabled_at or d.last_polled or start, start)
+            if since < end:
+                maint_device.setdefault(d.id, []).append((since, end))
+
     # state at the start of the month, and the changes during it
     before = {r.service_id: r.new_state for r in (await session.execute(text(
         "SELECT DISTINCT ON (service_id) service_id, new_state FROM state_changes "

@@ -24,6 +24,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    select,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -212,7 +213,8 @@ class Device(Base):
 
     status: Mapped[int] = mapped_column(SmallInteger, default=State.UNKNOWN)
     status_reason: Mapped[str | None] = mapped_column(Text)
-    disabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    disabled: Mapped[bool] = mapped_column(Boolean, default=False)  # "ignored": not polled, not a problem anywhere
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_polled: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_discovered: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     poll_duration: Mapped[float | None] = mapped_column(Float)
@@ -678,6 +680,16 @@ def real_device():
     from sqlalchemy import or_
 
     return or_(Device.device_type.is_(None), Device.device_type.notin_(VIRTUAL_DEVICE_TYPES))
+
+
+def monitored():
+    """SQL condition: not ignored. An ignored device keeps its last state, which must not count as a problem."""
+    return Device.disabled.is_(False)
+
+
+def ignored_services():
+    """Subquery of the service ids of ignored devices, for queries that don't join devices."""
+    return select(Service.id).join(Device, Device.id == Service.device_id).where(Device.disabled.is_(True))
 
 
 class CrowdSecSource(Base):

@@ -18,7 +18,7 @@ from netsync.api.deps import Session
 from netsync.api.icons import logo_alt, logo_src
 from netsync.api.tokens import PublicToken
 from netsync.metrics_query import bucketed_series, latest_values
-from netsync.models import Component, Dashboard, Device, Probe, ProbeBeat, Service, State
+from netsync.models import Component, Dashboard, Device, Probe, ProbeBeat, Service, State, ignored_services
 from netsync.presets import BY_ID, Preset, SeriesDef
 from netsync.probing.uptime import uptimes
 
@@ -321,8 +321,8 @@ def build_payload(d: Dashboard, range_: str, devices: dict[int, Device], service
             widgets.append({
                 **base,
                 "title": w.get("public_title") or default_title,
-                "state": state_name(worst(s.state for s in own)) if device else "UNKNOWN",
-                "status": "up" if device and device.status == State.OK else "down",
+                "state": state_name(worst(s.state for s in own)) if device and not device.disabled else "UNKNOWN",
+                "status": "ignored" if device and device.disabled else "up" if device and device.status == State.OK else "down",
                 "uptime_seconds": device.uptime if device else None,
                 "services": service_counts(own),
             })
@@ -430,7 +430,7 @@ def build_payload(d: Dashboard, range_: str, devices: dict[int, Device], service
 
             widgets.append(public_widget(base, w, crowdsec.get(w.get("id")) or EMPTY))
 
-    dash_devices = [devices[i] for i in used if i in devices]
+    dash_devices = [devices[i] for i in used if i in devices and not devices[i].disabled]
     up = sum(1 for dv in dash_devices if dv.status == State.OK)
     return {
         "id": d.id, "name": d.public_name or d.name, "description": d.description, "range": range_,
@@ -518,7 +518,8 @@ async def _build(session, d: Dashboard, range_: str, only: str | None = None) ->
     probes = {p.id: p for p in await session.scalars(select(Probe).where(Probe.id.in_(pids)))} if pids else {}
     devices = {dv.id: dv for dv in await session.scalars(select(Device).where(Device.id.in_(used)))} if used else {}
     svc_devs = used | {p.device_id for p in probes.values()}
-    services = list(await session.scalars(select(Service).where(Service.device_id.in_(svc_devs)))) if svc_devs else []
+    services = list(await session.scalars(select(Service).where(
+        Service.device_id.in_(svc_devs), Service.id.notin_(ignored_services())))) if svc_devs else []
     comp_ids = {w["component_id"] for w in widgets if w.get("component_id")}
     comp_ids |= {it["component_id"] for w in widgets if w.get("type") == "rings"
                  for it in w.get("items") or [] if it.get("component_id")}

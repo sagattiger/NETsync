@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class ORM(BaseModel):
@@ -130,6 +130,13 @@ class DeviceOut(ORM):
     last_discovered: datetime | None
     poll_duration: float | None
     groups: list[GroupOut] = []
+
+    @model_validator(mode="after")
+    def ignored_has_no_state(self):
+        """An ignored device isn't checked: its last state would show it as down forever."""
+        if self.disabled:
+            self.status, self.status_reason = 3, "Ignored: not monitored"
+        return self
 
 
 class DeviceSummary(DeviceOut):

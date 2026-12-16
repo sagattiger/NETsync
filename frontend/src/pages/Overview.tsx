@@ -113,8 +113,9 @@ export function GlanceWidget() {
   if (dashboards && !dashboards.length && !devices.length) return <CreatePanel />;
   const s = ov?.services ?? {};
   const down = devices.filter((d) => d.status === 2).length;
+  const watched = devices.filter((d) => !d.disabled).length;
   const tiles: [string, ReactNode, number | undefined][] = [
-    ["Devices", devices.length, undefined], ["Down", down, down ? 2 : 0],
+    ["Devices", watched, undefined], ["Down", down, down ? 2 : 0],
     ["Services OK", s.OK ?? 0, 0], ["Warning", s.WARN ?? 0, (s.WARN ?? 0) ? 1 : undefined],
     ["Critical", s.CRIT ?? 0, (s.CRIT ?? 0) ? 2 : undefined], ["Unhandled", ov?.unhandled ?? 0, (ov?.unhandled ?? 0) ? 2 : undefined],
   ];
@@ -280,9 +281,10 @@ export function HeroWidget() {
   const { data: devices = [] } = useQuery({ queryKey: ["devices"], queryFn: () => api<Device[]>("/devices"), refetchInterval: refresh });
   const open = problems.filter((p) => !p.resolved);
   const down = devices.filter((d) => d.status === 2).length;
+  const watched = devices.filter((d) => !d.disabled).length;
   const summary = !devices.length ? "Add your first device to start monitoring."
     : open.length ? `${open.length} problem${open.length === 1 ? " needs" : "s need"} attention${down ? ` · ${down} device${down === 1 ? "" : "s"} down` : ""}`
-    : `All ${devices.length} devices are healthy.`;
+    : `All ${watched} devices are healthy.`;
   return (
     <div className="pt-4 sm:pt-6 pb-4 flex flex-col items-center text-center">
       <h1 className="text-3xl sm:text-4xl font-bold text-strong tracking-tight">{greeting(me?.full_name || me?.username)}</h1>

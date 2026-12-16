@@ -136,6 +136,7 @@ ADDED_COLUMNS = {
         "scopes JSON NOT NULL DEFAULT '{}'",  # mcp: {"tools": ["netsync__*"], "write": false}
     ],
     "devices": [
+        "disabled_at TIMESTAMPTZ",
         "site_id INTEGER REFERENCES sites(id) ON DELETE SET NULL",
         "lat DOUBLE PRECISION",
         "lon DOUBLE PRECISION",

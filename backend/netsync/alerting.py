@@ -62,11 +62,13 @@ async def dispatch(events: list[tuple[int, AlertEvent]]) -> None:
             await publish("state_change", ev.__dict__)
             if cfg.get("alert_skip_downtime", True) and await in_downtime(s, ev.device_id, service_id, ev.time):
                 continue
+            device = await s.get(Device, ev.device_id)
+            if device is not None and device.disabled:
+                continue  # ignored while a check was still running
             svc = await s.get(Service, service_id)
             if cfg.get("alert_skip_acknowledged", True) and svc and svc.acknowledged and ev.new_state != State.OK:
                 continue
             check = svc.check if svc else None
-            device = await s.get(Device, ev.device_id)
             group_ids = {g.id for g in device.groups} if device else set()
             recovery = ev.new_state == State.OK
             for rule in rules:

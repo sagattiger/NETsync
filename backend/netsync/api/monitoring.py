@@ -29,6 +29,8 @@ from netsync.models import (
     State,
     StateChange,
     ThresholdRule,
+    ignored_services,
+    monitored,
     real_device,
 )
 from netsync.plugins.base import AlertEvent
@@ -44,14 +46,16 @@ router = APIRouter(tags=["monitoring"])
 async def overview(user: CurrentUser, session: Session):
     devices = await session.execute(
         device_scope(select(Device.status, func.count())
-                     .where(real_device()).group_by(Device.status), user)
+                     .where(real_device(), monitored()).group_by(Device.status), user)
     )
     services = await session.execute(
-        device_scope(select(Service.state, func.count()).group_by(Service.state), user, Service.device_id)
+        device_scope(select(Service.state, func.count()).where(Service.id.notin_(ignored_services()))
+                     .group_by(Service.state), user, Service.device_id)
     )
     unhandled = await session.scalar(
         device_scope(
-            select(func.count()).select_from(Service).where(Service.state > 0, Service.acknowledged.is_(False)),
+            select(func.count()).select_from(Service).where(Service.state > 0, Service.acknowledged.is_(False),
+                                                             Service.id.notin_(ignored_services())),
             user,
             Service.device_id,
         )
@@ -102,7 +106,7 @@ async def problems(user: CurrentUser, session: Session, include_acked: bool = Tr
     q = (
         select(Service, Device.hostname)
         .join(Device, Device.id == Service.device_id)
-        .where(cond)
+        .where(cond, monitored())
         .order_by(Service.state.desc(), Service.last_change.desc())
     )
     if not include_acked:
@@ -391,7 +395,7 @@ async def problem_history(user: CurrentUser, session: Session, range: str = "24h
     now = datetime.now(UTC)
     step = HISTORY_BUCKETS[range]
     start = datetime.fromtimestamp((now.timestamp() - HISTORY_SPAN[range]) // step * step, UTC)
-    scope = device_scope(select(Service.id).join(Device, Device.id == Service.device_id), user)
+    scope = device_scope(select(Service.id).join(Device, Device.id == Service.device_id).where(monitored()), user)
     if device_id:
         scope = scope.where(Service.device_id == device_id)
     ids = select(scope.subquery().c.id)

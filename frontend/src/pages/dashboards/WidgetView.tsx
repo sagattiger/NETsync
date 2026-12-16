@@ -11,7 +11,7 @@ import { lastValue, MetricChart, MetricDef, seriesQuery } from "../../components
 import { Donut, Gauge, HBars, Kpi, nsVar, Ring, SERIES_VARS, STATE_VARS, STATE_WORDS } from "../../components/Charts";
 import ServiceTable from "../../components/ServiceTable";
 import { VendorLogo } from "../../components/VendorLogo";
-import { Empty, StateBadge, stateText, hostTone } from "../../components/ui";
+import { DeviceBadge, Empty, stateText, hostTone } from "../../components/ui";
 import { Preset, usePresets } from "../../presets";
 import { CrowdSecWidget } from "../crowdsec/shared";
 
@@ -99,7 +99,7 @@ function DeviceWidget({ device }: { device: Device }) {
         <div className={`font-medium text-strong truncate group-hover:text-accent transition-colors ${hostTone(device)}`}>{device.hostname}</div>
         <div className="text-xs text-muted truncate">{[device.vendor, device.hardware, device.version].filter(Boolean).join(" · ")}</div>
         <div className="flex items-center gap-3 mt-2 text-xs">
-          <StateBadge state={device.status} small />
+          <DeviceBadge device={device} small />
           <span className="text-muted">up {fmtUptime(device.uptime)}</span>
         </div>
       </div>
@@ -117,7 +117,8 @@ function ServicesWidget({ deviceId, problemsOnly }: { deviceId: number | null; p
     refetchInterval: prefs.refreshMs(30_000),
   });
   const devices = useDevices();
-  const rows = (problemsOnly ? data.filter((s) => s.state > 0) : data).map((s) => ({
+  const ignored = !!deviceId && !!devices.find((d) => d.id === deviceId)?.disabled;
+  const rows = (problemsOnly ? data.filter((s) => s.state > 0 && !ignored) : data).map((s) => ({
     ...s, hostname: s.hostname ?? devices.find((d) => d.id === s.device_id)?.hostname,
   }));
   if (!rows.length) return <Empty>{problemsOnly ? "No problems" : "No services"}</Empty>;

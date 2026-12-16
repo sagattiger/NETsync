@@ -17,6 +17,11 @@ export function StateBadge({ state, small, label }: { state: number; small?: boo
   );
 }
 
+/** A device's state; an ignored device shows a neutral "IGNORED". */
+export function DeviceBadge({ device, small }: { device: { status: number; disabled?: boolean }; small?: boolean }) {
+  return device.disabled ? <StateBadge state={3} small={small} label="IGNORED" /> : <StateBadge state={device.status} small={small} />;
+}
+
 export const stateText = (state: number) => STATE_TEXT[state] ?? "text-muted";
 export const stateBg = (state: number) => STATE_BG[state] ?? "bg-muted";
 export const statePill = (state: number) => STATE_PILL[state] ?? "text-muted bg-inset border-line";
