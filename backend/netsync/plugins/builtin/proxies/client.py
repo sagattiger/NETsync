@@ -91,7 +91,8 @@ async def _zoraxy_countries(client, base: str, summary: Any) -> dict[str, str]:
                 ans = await _zoraxy_json(client, base, "/api/info/geoip", {"ip": ip})
             except (httpx.HTTPError, ReadError):
                 break  # optional: the rest of the read still counts
-            hit = _geo[ip] = (ans.upper()[:2] if isinstance(ans, str) and ans.isalpha() else "", now)
+            code = ans.get("CountryIsoCode") if isinstance(ans, dict) else ans  # {"CountryIsoCode": "BE", ...}
+            hit = _geo[ip] = (code.upper() if isinstance(code, str) and len(code) == 2 and code.isalpha() else "", now)
         out[ip] = hit[0]
     if len(_geo) > 5000:
         for ip in [k for k, (_, t) in _geo.items() if now - t > GEO_TTL_S] or list(_geo)[:1000]:

@@ -242,7 +242,7 @@ class FakeZoraxy:
         raw = zoraxy_raw()
         if path == "/api/info/geoip":
             self.geo.append(req.url.params["ip"])
-            return httpx.Response(200, json="br")
+            return httpx.Response(200, json={"CountryIsoCode": "br", "ContinetCode": ""})
         answers = {"/api/stats/summary": raw["summary"], "/api/info/x": raw["info"], "/api/proxy/list": HOSTS,
                    "/api/utm/list": UPTIME, "/api/cert/list": CERTS}
         return httpx.Response(200, json=answers[path])
