@@ -17,6 +17,7 @@ import HealthTab, { cpuLine, HealthSub } from "./device/HealthTab";
 import GraphsTab from "./device/GraphsTab";
 import PortsTab from "./device/PortsTab";
 import ContainersTab from "./device/ContainersTab";
+import ProxyCard from "./device/ProxyCard";
 import { TerminalView } from "../components/TerminalView";
 import { MEMORY_COLORS } from "./device/charts";
 import { FORMATS } from "../presets";
@@ -334,6 +335,7 @@ function OverviewTab({ device, components, services, range }: { device: Device; 
             ))}
           </tbody></table>
         </Card>
+        <ProxyCard deviceId={device.id} />
         {device.os === "proxmox" && <GuestsCard device={device} components={components} />}
         {(mem || storage.length > 0) && (
           <Card title="Memory & storage">

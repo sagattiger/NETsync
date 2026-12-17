@@ -5,12 +5,14 @@ A snapshot: {"version", "sites", "counters", "open", "certs", "config_errors", "
   backend   {"target", "up": True | False | None (not checked by the proxy), "code", "ms"}
   counters  requests, s2, s3, s4, s5 (status classes), blocked, failed, retries, lat_ms + lat_n (sum and count)
 
-Zoraxy's statistics also hold visitors' addresses, the URLs they asked for and their browsers. Nothing here reads
-those fields, so they are never stored or shown.
+Zoraxy's statistics also hold visitors' addresses, the URLs they asked for and their browsers. Only the busiest
+addresses of the day are kept (``origins``, with their country and reverse-DNS name); URLs and browsers are never read.
+Traefik's API has no per-visitor numbers.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -18,6 +20,8 @@ from typing import Any
 MAX_SITES = 300
 MIN_REQUESTS = 20  # requests between two reads before the share of server errors means something
 UNUSED_CERT_DAYS = -30  # expired for longer than this: left behind, not in use
+MAX_ORIGINS = 20  # busiest visitor addresses kept
+MAX_COUNTRIES = 12
 
 
 class BadAnswer(ValueError):
@@ -47,6 +51,33 @@ def by_class(codes: dict[str, Any]) -> dict[str, float]:
 
 
 # ------------------------------------------------------------------------------------------------------ Zoraxy
+
+
+def is_public(ip: str) -> bool:
+    try:
+        return ipaddress.ip_address(ip.strip("[]")).is_global
+    except ValueError:
+        return False
+
+
+def top_ips(summary: Any, n: int = MAX_ORIGINS) -> list[str]:
+    """Today's busiest visitor addresses, busiest first."""
+    ips = [(str(k), num(v)) for k, v in as_dict(as_dict(summary).get("RequestClientIp")).items() if k]
+    return [ip for ip, _ in sorted(ips, key=lambda x: (-x[1], x[0]))[:n]]
+
+
+def top_origins(summary: dict, geo: dict | None = None, names: dict | None = None) -> dict | None:
+    """Where today's requests come from: the busiest addresses and countries. None when Zoraxy didn't send them."""
+    if "RequestClientIp" not in summary:
+        return None
+    counts = {str(k): num(v) for k, v in as_dict(summary["RequestClientIp"]).items() if k}
+    bots, geo, names = as_dict(summary.get("BotClientIp")), geo or {}, names or {}
+    ips = [{"ip": ip, "requests": int(counts[ip]), "bot": ip in bots, "public": is_public(ip),
+            "country": geo.get(ip) or None, "name": names.get(ip) or None} for ip in top_ips(summary)]
+    countries = sorted(((str(k).upper(), num(v)) for k, v in as_dict(summary.get("RequestOrigin")).items()),
+                       key=lambda x: (-x[1], x[0]))
+    return {"addresses": len(counts), "requests": int(sum(counts.values())), "ips": ips,
+            "countries": [{"code": c or None, "requests": int(n)} for c, n in countries[:MAX_COUNTRIES]]}
 
 
 def zoraxy(raw: dict) -> dict:
@@ -104,7 +135,8 @@ def zoraxy(raw: dict) -> dict:
             continue
         certs.append({"name": str(c.get("Domain") or c.get("Filename") or "?"), "days": int(num(c.get("RemainingDays")))})
     return {"version": as_dict(raw.get("info")).get("Version"), "sites": sites, "counters": counters, "open": None,
-            "certs": certs, "config_errors": [], "notes": notes}
+            "certs": certs, "config_errors": [], "notes": notes,
+            "origins": top_origins(summary, as_dict(raw.get("geo")), as_dict(raw.get("names")))}
 
 
 # ----------------------------------------------------------------------------------------------------- Traefik
@@ -231,7 +263,7 @@ def traefik(raw: dict, now: datetime | None = None) -> dict:
         if seen[s["name"]] > 1 and s["name"] != s["key"]:
             s["name"] = f"{s['name']} ({s['key']})"  # one host, several services (paths)
     return {"version": as_dict(raw.get("version")).get("Version"), "sites": sites, "counters": counters,
-            "open": open_conns, "config_errors": errors, "notes": notes,
+            "open": open_conns, "config_errors": errors, "notes": notes, "origins": None,
             "certs": [{"name": n, "days": int((t - now.timestamp()) // 86400)} for n, t in certs.items()]}
 
 

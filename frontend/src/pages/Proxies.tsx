@@ -17,12 +17,14 @@ interface Site {
   key: string; name: string; hosts: string[]; enabled: boolean; backends: Backend[]; state: "up" | "part" | "down" | null;
   px_requests: number | null; px_server_err: number | null; px_error_pct: number | null; px_latency_ms: number | null;
 }
+interface Origin { ip: string; requests: number; bot: boolean; public: boolean; country: string | null; name: string | null }
+interface Origins { addresses: number; requests: number; ips: Origin[]; countries: { code: string | null; requests: number }[] }
 interface Source {
   id: number; kind: Kind; name: string; enabled: boolean; device_id: number; host_device: { id: number; hostname: string } | null;
   url?: string; metrics_url?: string | null; verify_tls?: boolean; username?: string; has_password?: boolean;
   last_run: string | null; last_ok: string | null; last_ms: number | null; last_error: string | null;
   view: { version: string | null; sites: Site[]; notes: string[]; certs: { name: string; days: number }[];
-    config_errors: string[]; now: Record<string, number> } | null;
+    config_errors: string[]; now: Record<string, number>; origins?: Origins | null } | null;
   services: { id: number; name: string; check: string; state: string; output: string | null }[];
 }
 
@@ -179,6 +181,53 @@ function SitesTable({ sites }: { sites: Site[] }) {
   );
 }
 
+let regionNames: Intl.DisplayNames | null = null;
+function countryName(code: string | null) {
+  if (!code) return "unknown";
+  try { regionNames ??= new Intl.DisplayNames(["en"], { type: "region" }); return regionNames.of(code) ?? code; } catch { return code; }
+}
+
+/** Where today's requests come from (Zoraxy counts per day): busiest addresses with their name and country. */
+function OriginsCard({ o }: { o: Origins }) {
+  const share = (n: number) => (o.requests ? `${((n / o.requests) * 100).toFixed(1)}%` : "–");
+  return (
+    <Card title={<>Top origins <span className="font-normal text-muted ml-1">today · {o.addresses.toLocaleString()} addresses</span></>}>
+      {o.countries.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 px-4 pt-3 pb-1">
+          {o.countries.map((c) => (
+            <span key={c.code ?? "?"} className="text-xs px-2 py-0.5 rounded-pill bg-chip text-fg2" title={`${c.requests.toLocaleString()} requests`}>
+              {countryName(c.code)} <span className="text-muted tabular-nums">{share(c.requests)}</span>
+            </span>
+          ))}
+        </div>
+      )}
+      {o.ips.length ? (
+        <div className="overflow-x-auto">
+          <table className="tbl">
+            <thead><tr><th>Address</th><th className={hideSm}>Name</th><th>Country</th><th className="text-right">Requests</th><th className={`text-right ${hideMd}`}>Share</th></tr></thead>
+            <tbody>
+              {o.ips.map((r) => (
+                <tr key={r.ip}>
+                  <td>
+                    <span className="font-mono">{r.ip}</span>
+                    {r.bot && <span className="ml-2 text-xxs px-1.5 py-0.5 rounded-pill bg-chip text-warn" title="Zoraxy saw a bot or script user agent">bot</span>}
+                    {!r.public && <span className="ml-2 text-xxs px-1.5 py-0.5 rounded-pill bg-chip text-muted">local</span>}
+                    <div className={`text-xs text-muted break-all sm:hidden`}>{r.name}</div>
+                  </td>
+                  <td className={`text-xs text-fg2 break-all ${hideSm}`}>{r.name ?? <span className="text-muted">–</span>}</td>
+                  <td className="text-xs whitespace-nowrap">{r.public ? countryName(r.country) : "–"}</td>
+                  <td className="text-right tabular-nums">{r.requests.toLocaleString()}</td>
+                  <td className={`text-right tabular-nums text-muted ${hideMd}`}>{share(r.requests)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <Empty>{o.addresses ? "Addresses are shown to operators and admins." : "No visitors yet today."}</Empty>}
+    </Card>
+  );
+}
+
 function HostTcp({ host, range }: { host: { id: number; hostname: string }; range: string }) {
   const { byId } = usePresets();
   const names = useMetricNames(host.id);
@@ -199,7 +248,7 @@ function HostTcp({ host, range }: { host: { id: number; hostname: string }; rang
   );
 }
 
-function SourceSection({ s, admin, range, onEdit }: { s: Source; admin: boolean; range: string; onEdit: () => void }) {
+function SourceSection({ s, admin, range, onEdit, first, last }: { s: Source; admin: boolean; range: string; onEdit: () => void; first: boolean; last: boolean }) {
   const qc = useQueryClient();
   const names = useMetricNames(s.device_id);
   const [running, setRunning] = useState(false);
@@ -210,6 +259,10 @@ function SourceSection({ s, admin, range, onEdit }: { s: Source; admin: boolean;
   async function run() {
     setRunning(true);
     try { await api(`/plugins/proxies/sources/${s.id}/run`, { method: "POST" }); } finally { setRunning(false); qc.invalidateQueries({ queryKey: ["proxies"] }); }
+  }
+  async function move(direction: "up" | "down") {
+    await api(`/plugins/proxies/sources/${s.id}/move`, { body: { direction } });
+    qc.invalidateQueries({ queryKey: ["proxies"] });
   }
   async function remove() {
     if (!confirm(`Remove the proxy "${s.name}" and its history from NETsync? The proxy itself is not changed.`)) return;
@@ -222,6 +275,8 @@ function SourceSection({ s, admin, range, onEdit }: { s: Source; admin: boolean;
         {!s.enabled && <span className="text-xxs px-2 py-0.5 rounded-pill bg-chip text-muted">paused</span>}</span>}
         actions={admin && (
           <div className="flex gap-1">
+            <button className="btn btn-sm" disabled={first} onClick={() => move("up")} title="Move up" aria-label="Move up">↑</button>
+            <button className="btn btn-sm" disabled={last} onClick={() => move("down")} title="Move down" aria-label="Move down">↓</button>
             <button className="btn btn-sm" disabled={running} onClick={run}>{running ? "Reading…" : "Read now"}</button>
             <button className="btn btn-sm" onClick={onEdit}>Edit</button>
             <button className="btn btn-sm" onClick={remove}>Remove</button>
@@ -249,6 +304,7 @@ function SourceSection({ s, admin, range, onEdit }: { s: Source; admin: boolean;
         </div>
         {v ? (v.sites.length ? <SitesTable sites={v.sites} /> : <Empty>No sites</Empty>) : <Empty>No successful read yet.</Empty>}
       </Card>
+      {v?.origins && <OriginsCard o={v.origins} />}
       {v && <PresetGrid deviceId={s.device_id} ids={CHARTS} range={range} names={names ?? []} />}
       {s.host_device && <HostTcp host={s.host_device} range={range} />}
     </section>
@@ -277,7 +333,8 @@ export default function Proxies() {
         {error ? <Card><Empty>The reverse proxies plugin is disabled or not available to you.</Empty></Card>
           : isLoading || !data ? <Card><Empty>Loading…</Empty></Card>
           : !data.sources.length ? <Card><Empty>No proxy yet. {admin ? "Add your Zoraxy or Traefik." : "Ask an admin to add one."}</Empty></Card>
-          : data.sources.map((s) => <SourceSection key={s.id} s={s} admin={admin} range={range} onEdit={() => setForm({ source: s })} />)}
+          : data.sources.map((s, i) => <SourceSection key={s.id} s={s} admin={admin} range={range} onEdit={() => setForm({ source: s })}
+              first={i === 0} last={i === data.sources.length - 1} />)}
       </Page>
       {form && <SourceForm source={form.source} onClose={() => setForm(null)} />}
       {settings && <PluginSettingsModal name="proxies" onClose={() => setSettings(false)} />}

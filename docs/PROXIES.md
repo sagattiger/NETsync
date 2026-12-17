@@ -1,7 +1,8 @@
 # Reverse proxies (Zoraxy, Traefik)
 
 The **Proxies** page shows what your reverse proxies know: which sites and backends are down, requests, server errors,
-response times and certificates. NETsync only reads; it never changes a proxy.
+response times and certificates. NETsync only reads; it never changes a proxy. Admins can move a proxy up or down
+with the arrows on its card.
 
 ## Add Zoraxy
 
@@ -51,10 +52,18 @@ Change the limits in **Threshold rules** (checks `proxy_errors`, `proxy_cert`). 
 
 Neither proxy reports TCP retransmissions: the Linux kernel counts them. Choose the server the proxy **runs on** and its
 TCP charts appear under the proxy. With [netsync-tcp](TCP-RETRANSMITS.md) on that server they are split by type: when
-outgoing connection attempts go unanswered, look for a backend that is down on the same page.
+outgoing connection attempts go unanswered, look for a backend that is down on the same page. That server's device
+page also shows a **Reverse proxy** card with the proxy's state, sites and requests.
+
+## Top origins (Zoraxy)
+
+Under each Zoraxy proxy, **Top origins** lists today's busiest visitor addresses (Zoraxy's counters start again at
+midnight) with their reverse-DNS name and country, and the share of requests per country. The country comes from
+Zoraxy's own GeoIP database and is kept a day; names are kept 12 hours. Addresses Zoraxy flags as bots or scripts are
+marked. Traefik's API has no per-visitor numbers, so Traefik proxies don't have this list.
 
 ## Privacy
 
-Zoraxy's statistics include visitors' IP addresses, the URLs they opened and their browsers. NETsync takes only totals
-from that answer and never stores or shows the rest. Backend addresses are for operators and admins, the proxy's own
-address for admins. Customer accounts don't see the page.
+Zoraxy's statistics include visitors' IP addresses, the URLs they opened and their browsers. NETsync keeps only
+totals and today's 20 busiest addresses, and never stores or shows URLs or browsers. Visitor and backend addresses are
+for operators and admins (viewers see countries only), the proxy's own address for admins. Customer accounts don't see the page.

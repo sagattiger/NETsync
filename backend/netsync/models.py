@@ -733,12 +733,13 @@ class ProxySource(Base):
     verify_tls: Mapped[bool] = mapped_column(Boolean, default=True)
     secrets_enc: Mapped[str | None] = mapped_column(Text)  # Fernet-encrypted username and password, never returned
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)  # order on the Proxies page, chosen by admins
     created_at: Mapped[datetime] = utcnow_col()
     last_run: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_ok: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(String(200))
     last_ms: Mapped[float | None] = mapped_column(Float)
-    # the previous counters and the latest numbers; never visitors' addresses or URLs
+    # the previous counters and the latest numbers, with today's busiest visitor addresses (Zoraxy); never URLs
     state: Mapped[dict] = mapped_column(JSON, default=dict)
 
 

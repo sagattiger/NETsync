@@ -15,7 +15,7 @@ from netsync.plugins.builtin.proxies import api, client, logic, service
 from netsync.probing.secrets import MASK, decrypt, encrypt
 
 USER, PW = "admin", "s3cret-pw"
-VISITOR = "203.0.113.77"
+VISITOR = "151.101.1.77"
 
 
 def summary(total, codes=None, rules=None, lat=(0, 0), blocked=0):
@@ -82,10 +82,26 @@ def test_wrong_answers_are_refused(bad):
         logic.traefik({"overview": bad})
 
 
-def test_visitors_are_never_stored():
+def test_only_the_busiest_addresses_are_kept_never_urls_or_browsers():
     ev = service.evaluate("zoraxy", {}, {"ok": True, "raw": zoraxy_raw()}, 1000)
     text = json.dumps([ev["state"], ev["metrics"], [c.output for c in ev["checks"]]])
-    assert VISITOR not in text and "token" not in text and "curl" not in text
+    assert "token" not in text and "curl" not in text
+    assert ev["state"]["view"]["origins"]["ips"][0]["ip"] == VISITOR
+
+
+def test_top_origins_with_country_and_name():
+    summ = summary(100) | {
+        "RequestClientIp": {**{f"151.101.9.{i}": i for i in range(1, 31)}, "10.0.0.5": 50, "": 9},
+        "BotClientIp": {"151.101.9.30": 30}, "RequestOrigin": {"br": 70, "us": 20, "": 10}}
+    o = logic.top_origins(summ, {"151.101.9.30": "NL"}, {"10.0.0.5": "pc.lan"})
+    assert o["addresses"] == 31 and o["requests"] == sum(range(1, 31)) + 50
+    first, second = o["ips"][:2]
+    assert first == {"ip": "10.0.0.5", "requests": 50, "bot": False, "public": False, "country": None, "name": "pc.lan"}
+    assert second == {"ip": "151.101.9.30", "requests": 30, "bot": True, "public": True, "country": "NL", "name": None}
+    assert len(o["ips"]) == logic.MAX_ORIGINS
+    assert o["countries"] == [{"code": "BR", "requests": 70}, {"code": "US", "requests": 20}, {"code": None, "requests": 10}]
+    assert logic.top_origins({"TotalRequest": 5}) is None  # the totals alone (a very busy day) or an old version
+    assert logic.traefik(traefik_raw())["origins"] is None
 
 
 # --------------------------------------------------------------------------------------------------- Traefik
@@ -205,7 +221,7 @@ def test_traefik_configuration_errors_warn():
 
 class FakeZoraxy:
     def __init__(self, password=PW):
-        self.password, self.logins, self.paths, self.session = password, 0, [], "s1"
+        self.password, self.logins, self.paths, self.session, self.geo = password, 0, [], "s1", []
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         path = req.url.path
@@ -224,6 +240,9 @@ class FakeZoraxy:
         if f"Zoraxy={self.session}" not in cookies:
             return httpx.Response(307, headers={"location": "/login.html"})
         raw = zoraxy_raw()
+        if path == "/api/info/geoip":
+            self.geo.append(req.url.params["ip"])
+            return httpx.Response(200, json="br")
         answers = {"/api/stats/summary": raw["summary"], "/api/info/x": raw["info"], "/api/proxy/list": HOSTS,
                    "/api/utm/list": UPTIME, "/api/cert/list": CERTS}
         return httpx.Response(200, json=answers[path])
@@ -232,6 +251,17 @@ class FakeZoraxy:
 async def zread(fake, password=PW, session="t"):
     return await client.read("zoraxy", "http://proxy.test:8000", {"username": USER, "password": password},
                              session=session, transport=httpx.MockTransport(fake))
+
+
+async def test_country_of_busy_addresses_is_looked_up_once():
+    client.forget("t")
+    client._geo.clear()
+    fake = FakeZoraxy()
+    r = await zread(fake)
+    assert r["ok"] and r["raw"]["geo"] == {VISITOR: "BR"} and fake.geo == [VISITOR]
+    r = await zread(fake)
+    assert r["raw"]["geo"] == {VISITOR: "BR"} and fake.geo == [VISITOR]  # kept a day
+    assert logic.zoraxy(r["raw"])["origins"]["ips"][0]["country"] == "BR"
 
 
 async def test_zoraxy_signs_in_once_and_again_when_the_session_ends():
@@ -341,6 +371,13 @@ def test_who_sees_what():
     assert "proxy.test" in out[Role.ADMIN] and "proxy.test" not in out[Role.OPERATOR]
     assert "192.0.2.1" in out[Role.OPERATOR] and "192.0.2.1" not in out[Role.VIEWER]
     assert "app.example.com" in out[Role.VIEWER]
+    assert VISITOR in out[Role.OPERATOR] and VISITOR not in out[Role.VIEWER]
+
+
+def test_move_up_and_down():
+    assert api.moved([1, 2, 3], 3, "up") == [1, 3, 2]
+    assert api.moved([1, 2, 3], 1, "down") == [2, 1, 3]
+    assert api.moved([1, 2, 3], 1, "up") == [1, 2, 3] and api.moved([1, 2, 3], 3, "down") == [1, 2, 3]
 
 
 def test_address_is_cleaned():

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -24,6 +25,8 @@ from netsync.plugins.builtin.proxies import client, logic
 log = logging.getLogger(__name__)
 
 TICK = 10
+NAME_TTL_S = 12 * 3600
+_names: dict[str, tuple[str | None, float]] = {}  # address -> (reverse-DNS name, when it was looked up)
 SITE_KIND = "proxy_site"
 SITE_STATES = {"up": State.OK, "part": State.WARN, "down": State.CRIT}
 LABELS = {"zoraxy": "Zoraxy", "traefik": "Traefik"}
@@ -91,6 +94,7 @@ def evaluate(kind: str, state: dict | None, res: dict, now: float) -> dict[str, 
     state.update({
         "prev": {"ts": now, "counters": snap["counters"], "sites": counters},
         "view": {"version": snap["version"], "sites": view, "notes": snap["notes"], "ok_at": now,
+                 "origins": snap.get("origins"),
                  "certs": sorted(snap["certs"], key=lambda c: c["days"])[:50],
                  "config_errors": snap["config_errors"][:20],
                  "now": {k: round(v, 4) for k, v in metrics.items()}},
@@ -143,6 +147,22 @@ async def record(session, src: ProxySource, device: Device, res: dict, now: date
     return events
 
 
+async def reverse_names(ips: list[str]) -> dict[str, str | None]:
+    """Reverse-DNS name of each address, kept 12 hours."""
+    from netsync.plugins.builtin.ipbook.service import reverse_names as lookup
+
+    now = time.monotonic()
+    want = [ip for ip in ips if ip not in _names or now - _names[ip][1] > NAME_TTL_S]
+    if want:
+        found = await lookup([ip.strip("[]") for ip in want])  # Zoraxy may write [v6]
+        for ip in want:
+            _names[ip] = (found.get(ip.strip("[]")), now)
+    if len(_names) > 5000:
+        for ip in [k for k, (_, t) in _names.items() if now - t > NAME_TTL_S] or list(_names)[:1000]:
+            _names.pop(ip, None)
+    return {ip: _names[ip][0] for ip in ips if ip in _names}
+
+
 async def poll_source(source_id: int, cfg: dict) -> dict | None:
     """Read one proxy now (no DB connection held during the requests) and store the result."""
     from netsync.alerting import dispatch
@@ -158,6 +178,8 @@ async def poll_source(source_id: int, cfg: dict) -> dict | None:
         # a changed address or password signs in again (the API and the worker are separate processes)
         key = f"source-{source_id}-{hash((src.url, src.secrets_enc))}"
     res = await client.read(kind, url, secrets, session=key, timeout_s=float(cfg.get("timeout_s") or 10), **kw)
+    if res["ok"] and kind == "zoraxy":
+        res["raw"]["names"] = await reverse_names(logic.top_ips(res["raw"].get("summary")))
     async with SessionLocal() as s:
         src = await s.get(ProxySource, source_id)
         device = await s.get(Device, src.device_id) if src else None

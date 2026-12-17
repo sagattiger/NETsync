@@ -1,8 +1,8 @@
 """REST endpoints of the reverse proxies plugin, mounted at /api/plugins/proxies.
 
-Admins add, change, test and remove proxies. The password is write-only: encrypted on save and never returned. Staff
-see sites and numbers; backend addresses and Traefik's error texts are for operators and admins, the proxy's own
-address for admins. Customer accounts are refused.
+Admins add, change, order, test and remove proxies. The password is write-only: encrypted on save and never returned.
+Staff see sites and numbers; backend addresses, visitor addresses and Traefik's error texts are for operators and
+admins, the proxy's own address for admins. Customer accounts are refused.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from netsync.api.deps import Session, StaffUser, device_scope, require
 from netsync.models import Device, ProxySource, Role, Service, State
@@ -24,6 +24,7 @@ from netsync.probing.secrets import MASK, decrypt, encrypt, merge
 
 router = APIRouter()
 DEVICE_TYPE = "proxy"
+ORDER = (ProxySource.position, ProxySource.name)
 
 
 def device_hostname(name: str) -> str:
@@ -87,10 +88,11 @@ def secrets_for(body: Connection, src: ProxySource | None) -> dict:
 
 
 def view_for(view: dict, role: Role) -> dict:
-    """The last numbers, without internal addresses for viewers."""
+    """The last numbers, without internal or visitor addresses for viewers."""
     if not view or role in (Role.ADMIN, Role.OPERATOR):
         return view
-    return {**view, "config_errors": [], "sites": [
+    origins = view.get("origins")
+    return {**view, "config_errors": [], "origins": origins and {**origins, "ips": []}, "sites": [
         {**s, "backends": [{**b, "target": None} for b in s["backends"]]} for s in view.get("sites", [])]}
 
 
@@ -130,7 +132,7 @@ async def _out(session, sources: list[ProxySource], user) -> list[dict]:
 
 @router.get("/overview")
 async def overview(user: StaffUser, session: Session):
-    sources = list(await session.scalars(select(ProxySource).order_by(ProxySource.name)))
+    sources = list(await session.scalars(select(ProxySource).order_by(*ORDER)))
     return {"sources": await _out(session, sources, user), "interval_s": int((await _cfg(session)).get("interval_s") or 120)}
 
 
@@ -156,7 +158,8 @@ async def create_source(body: SourceIn, session: Session, user=require(Role.ADMI
     await session.flush()
     src = ProxySource(device_id=device.id, kind=body.kind, name=body.name, url=body.url, metrics_url=body.metrics_url,
                       verify_tls=body.verify_tls, enabled=body.enabled, host_device_id=body.host_device_id,
-                      secrets_enc=encrypt(secrets), state={})
+                      secrets_enc=encrypt(secrets), state={},
+                      position=(await session.scalar(select(func.max(ProxySource.position))) or 0) + 1)
     session.add(src)
     await session.commit()
     return (await _out(session, [src], user))[0]
@@ -227,3 +230,47 @@ async def run_now(source_id: int, session: Session, user=require(Role.ADMIN)):
     await _source(session, source_id)
     res = await service.poll_source(source_id, await _cfg(session))
     return {**(res or {"ok": False, "message": "Proxy not found", "ms": None}), "at": datetime.now(UTC)}
+
+
+class MoveIn(BaseModel):
+    direction: Literal["up", "down"]
+
+
+def moved(ids: list[int], source_id: int, direction: str) -> list[int]:
+    """The order after moving one proxy a place up or down (unchanged at either end)."""
+    ids = list(ids)
+    i = ids.index(source_id)
+    j = i - 1 if direction == "up" else i + 1
+    if 0 <= j < len(ids):
+        ids[i], ids[j] = ids[j], ids[i]
+    return ids
+
+
+@router.post("/sources/{source_id}/move")
+async def move_source(source_id: int, body: MoveIn, session: Session, user=require(Role.ADMIN)):
+    """Move a proxy a place up or down on the Proxies page."""
+    sources = list(await session.scalars(select(ProxySource).order_by(*ORDER)))
+    by_id = {x.id: x for x in sources}
+    if source_id not in by_id:
+        raise HTTPException(404, "Proxy not found")
+    order = moved(list(by_id), source_id, body.direction)
+    for n, sid in enumerate(order):
+        by_id[sid].position = n
+    await session.commit()
+    return {"order": order}
+
+
+@router.get("/hosted/{device_id}")
+async def hosted(device_id: int, user: StaffUser, session: Session):
+    """The proxies that run on a device, for its device page."""
+    if not await session.scalar(device_scope(select(Device.id).where(Device.id == device_id), user)):
+        return []
+    sources = list(await session.scalars(select(ProxySource).where(ProxySource.host_device_id == device_id).order_by(*ORDER)))
+    out = []
+    for x in await _out(session, sources, user):
+        v = x["view"] or {}
+        api_state = next((s["state"] for s in x["services"] if s["check"] == "proxy_api"), "UNKNOWN")
+        out.append({"id": x["id"], "name": x["name"], "kind": x["kind"], "enabled": x["enabled"], "device_id": x["device_id"],
+                    "state": api_state, "version": v.get("version"), "sites": len(v.get("sites") or []),
+                    "last_run": x["last_run"], "last_error": x["last_error"], "now": v.get("now") or {}})
+    return out

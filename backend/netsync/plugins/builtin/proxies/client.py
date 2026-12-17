@@ -15,12 +15,16 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from netsync.plugins.builtin.proxies import logic
+
 USER_AGENT = "NETsync-proxies/1.0"
 MAX_BYTES = 16 * 1024 * 1024
 RETRY_LOGIN_S = 900
 MAX_PAGES = 10
 _CSRF = re.compile(r'<meta[^>]+name="zoraxy\.csrf\.Token"[^>]+content="([^"]*)"', re.I)
 
+GEO_TTL_S = 24 * 3600
+_geo: dict[str, tuple[str, float]] = {}  # address -> (country code or "", when it was looked up)
 _cookies: dict[str, dict[str, str]] = {}  # session key -> cookies
 _refused: dict[str, float] = {}  # session key -> when the sign-in was refused
 
@@ -75,6 +79,26 @@ async def _zoraxy_login(client, base: str, username: str, password: str) -> None
         raise ReadError("user name or password refused", 401)
 
 
+async def _zoraxy_countries(client, base: str, summary: Any) -> dict[str, str]:
+    """Country of today's busiest public addresses, from Zoraxy's own GeoIP database; kept a day."""
+    now, out = time.monotonic(), {}
+    for ip in logic.top_ips(summary):
+        if not logic.is_public(ip):
+            continue
+        hit = _geo.get(ip)
+        if hit is None or now - hit[1] > GEO_TTL_S:
+            try:
+                ans = await _zoraxy_json(client, base, "/api/info/geoip", {"ip": ip})
+            except (httpx.HTTPError, ReadError):
+                break  # optional: the rest of the read still counts
+            hit = _geo[ip] = (ans.upper()[:2] if isinstance(ans, str) and ans.isalpha() else "", now)
+        out[ip] = hit[0]
+    if len(_geo) > 5000:
+        for ip in [k for k, (_, t) in _geo.items() if now - t > GEO_TTL_S] or list(_geo)[:1000]:
+            _geo.pop(ip, None)
+    return out
+
+
 async def _zoraxy(client, base: str, secrets: dict, session: str) -> dict:
     client.cookies.update(_cookies.get(session, {}))
 
@@ -102,7 +126,7 @@ async def _zoraxy(client, base: str, secrets: dict, session: str) -> dict:
         data = await summary()
         if data is None:
             raise ReadError("signed in, but the statistics can't be read")
-    return {"summary": data,
+    return {"summary": data, "geo": await _zoraxy_countries(client, base, data),
             "info": await _zoraxy_json(client, base, "/api/info/x"),
             "hosts": await _zoraxy_json(client, base, "/api/proxy/list", {"type": "host"}),
             "uptime": await _zoraxy_json(client, base, "/api/utm/list"),
