@@ -193,6 +193,24 @@ PRESETS: tuple[Preset, ...] = (
     Preset("crowdsec_new", "New bans per read", "CrowdSec", None, "count", _s(("cs_new", "new bans")), area=False),
     Preset("crowdsec_scenario", "Active bans by scenario", "CrowdSec", "cs_scenario", "count", _s(("bans", "bans")),
            area=False),
+
+    # reverse proxies (plugin proxies): series of the proxy's virtual device, and per site
+    Preset("proxy_codes", "Requests by answer", "Reverse proxy", None, "rate",
+           _s(("px_success", "2xx"), ("px_redirect", "3xx"), ("px_client_err", "4xx"),
+              ("px_server_err", "5xx")), stack=True),
+    Preset("proxy_requests", "Requests", "Reverse proxy", None, "rate",
+           _s(("px_requests", "requests"), ("px_blocked", "blocked"), ("px_failed", "failed"), ("px_retries", "retries")),
+           area=False),
+    Preset("proxy_error_pct", "Server errors (5xx)", "Reverse proxy", None, "pct", _s(("px_error_pct", "5xx"))),
+    Preset("proxy_latency", "Backend response time", "Reverse proxy", None, "ms", _s(("px_latency_ms", "average")),
+           area=False),
+    Preset("proxy_open", "Open connections", "Reverse proxy", None, "count", _s(("px_open", "open"))),
+    Preset("proxy_down", "Sites and backends down", "Reverse proxy", None, "count",
+           _s(("px_sites_down", "sites down"), ("px_backends_down", "backends down")), area=False),
+    Preset("proxy_site_requests", "Site requests", "Reverse proxy", "proxy_site", "rate",
+           _s(("px_requests", "requests"), ("px_server_err", "5xx")), area=False),
+    Preset("proxy_site_latency", "Site response time", "Reverse proxy", "proxy_site", "ms",
+           _s(("px_latency_ms", "average")), area=False),
 )
 
 BY_ID: dict[str, Preset] = {p.id: p for p in PRESETS}

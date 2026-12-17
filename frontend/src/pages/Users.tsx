@@ -165,7 +165,7 @@ function UserEditor({ user, groups, dashboards, onClose }: { user: User | null; 
             onChange={(e) => setF({ ...f, customer: e.target.checked, role: e.target.checked ? "viewer" : f.role })} />
           <span>Customer account
             <span className="block text-xs text-muted">Always a viewer. Sees only the devices, probes and syslog of their groups and the dashboards
-              shared with them; no IP Book, CrowdSec, Plugin store, Terminal or AI assistant.</span></span>
+              shared with them; no IP Book, Proxies, CrowdSec, Plugin store, Terminal or AI assistant.</span></span>
         </label>
         <div className="col-span-2"><label className="label">Groups</label>
           <div className="flex flex-wrap gap-2">

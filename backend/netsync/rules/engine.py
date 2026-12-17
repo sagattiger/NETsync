@@ -32,6 +32,8 @@ DEFAULT_LEVELS: dict[str, Levels] = {
     "tls_days_left": Levels(21, 7, "below"),  # certificate expiry (probes)
     "tcp_retrans": Levels(5, 10),  # % of sent segments retransmitted
     "udp_errors": Levels(5, 50),  # received datagrams dropped per second
+    "proxy_errors": Levels(10, 30),  # % of requests a reverse proxy answered with 5xx
+    "proxy_cert": Levels(14, 3, "below"),  # days until a reverse proxy's next certificate expires
     "temperature": Levels(70, 85),  # sensor °C (LM-SENSORS-MIB)
 }
 

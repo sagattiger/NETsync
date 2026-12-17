@@ -672,7 +672,7 @@ class TerminalSession(Base):
     bytes_out: Mapped[int | None] = mapped_column(BigInteger)
 
 
-VIRTUAL_DEVICE_TYPES = ("probe", "crowdsec", "ipbook")  # devices that are never SNMP polled, pinged or listed as devices
+VIRTUAL_DEVICE_TYPES = ("probe", "crowdsec", "ipbook", "proxy")  # devices that are never SNMP polled, pinged or listed as devices
 
 
 def real_device():
@@ -712,6 +712,33 @@ class CrowdSecSource(Base):
     last_error: Mapped[str | None] = mapped_column(String(200))  # generic, key scrubbed
     last_ms: Mapped[float | None] = mapped_column(Float)
     # tracking (max_id, since, new_total) and the latest totals: aggregates and masked recent bans only
+    state: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class ProxySource(Base):
+    """A reverse proxy (Zoraxy or Traefik) read through its API (plugin netsync/plugins/builtin/proxies).
+
+    Like a CrowdSec source it owns a virtual device (device_type="proxy"). Deleting it deletes that device."""
+
+    __tablename__ = "proxy_sources"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), unique=True)
+    # the monitored server it runs on, to show its TCP retransmissions next to the proxy's numbers
+    host_device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(16))  # zoraxy | traefik
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    url: Mapped[str] = mapped_column(String(512))  # admin page / API address (internal, admins only)
+    metrics_url: Mapped[str | None] = mapped_column(String(512))  # Traefik's Prometheus page when not <url>/metrics
+    verify_tls: Mapped[bool] = mapped_column(Boolean, default=True)
+    secrets_enc: Mapped[str | None] = mapped_column(Text)  # Fernet-encrypted username and password, never returned
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = utcnow_col()
+    last_run: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_ok: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(String(200))
+    last_ms: Mapped[float | None] = mapped_column(Float)
+    # the previous counters and the latest numbers; never visitors' addresses or URLs
     state: Mapped[dict] = mapped_column(JSON, default=dict)
 
 

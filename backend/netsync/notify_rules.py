@@ -17,6 +17,8 @@ PROBLEM_TYPES: list[tuple[str, str, set[str]]] = [
     ("probe", "Probes (websites, TLS certificates)", {"probe_status", "probe_response", "tls_valid", "tls_days_left"}),
     ("container", "Docker containers", {"docker_container", "docker_data"}),
     ("crowdsec", "CrowdSec", {"crowdsec_lapi", "crowdsec_new_bans"}),
+    ("proxy", "Reverse proxies (Zoraxy, Traefik)",
+     {"proxy_api", "proxy_site", "proxy_errors", "proxy_cert", "proxy_config"}),
     ("ipbook", "IP Book addresses (alert when down)", {"ipbook_ping"}),
     ("other", "Other checks", set()),
 ]

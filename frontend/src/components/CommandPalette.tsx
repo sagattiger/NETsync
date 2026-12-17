@@ -54,7 +54,7 @@ function Palette({ initial, onClose }: { initial: string; onClose: () => void })
       ["Overview", "/", "grid"], ["Dashboards", "/dashboards", "palette"], ["Problems", "/problems", "alert"],
       ["Devices", "/devices", "server"], ["Probes", "/probes", "pulse"], ["Syslog", "/syslog", "list"],
       ...(me?.customer ? [] : [["Threshold rules", "/setup/rules", "sliders"], ["Plugins & nodes", "/setup/plugins", "puzzle"],
-        ["IP Book", "/ipbook", "network"]]),
+        ["IP Book", "/ipbook", "network"], ["Proxies", "/proxies", "globe"]]),
       ["Profile & settings", "/profile", "user"], ["About", "/about", "info"],
       ...(me?.role === "admin" ? [["Notifications", "/setup/notifications", "bell"], ["Users & groups", "/setup/users", "users"],
         ["AI assistant settings", "/setup/plugins?configure=ai", "sparkles"], ["API tokens", "/settings/general/api-tokens", "lock"]] : []),

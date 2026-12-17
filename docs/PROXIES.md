@@ -1,0 +1,60 @@
+# Reverse proxies (Zoraxy, Traefik)
+
+The **Proxies** page shows what your reverse proxies know: which sites and backends are down, requests, server errors,
+response times and certificates. NETsync only reads; it never changes a proxy.
+
+## Add Zoraxy
+
+**Proxies → Add proxy → Zoraxy**, with the address of its management page (usually port 8000), user name and password.
+
+Zoraxy has no read-only access or API keys, so this is its admin sign-in. NETsync stores it encrypted, never shows it
+again, and only uses it to read. Each sign-in appears in Zoraxy's log. A refused password is tried again after 15
+minutes, not at every read. Prefer an address on your internal network: over `http://` the password is not encrypted on
+the way.
+
+Status codes, blocked requests and response times need a recent Zoraxy (3.3.3 doesn't have them yet). Older versions
+give requests and failures only. Whether a backend is up comes from Zoraxy's own uptime monitor, so a site with the
+monitor turned off shows *not checked*.
+
+## Add Traefik
+
+Traefik's API and metrics are off by default. In its static configuration (`traefik.yml`):
+
+```yaml
+api:
+  insecure: true      # answers on port 8080 without a password: only on an internal network
+metrics:
+  prometheus: {}      # requests, errors, response times, certificates
+```
+
+Restart Traefik, then **Proxies → Add proxy → Traefik** with `http://<traefik>:8080`. If the API is behind a router with
+basic auth, use that address with its user name and password. Without `metrics` you still get sites and backends.
+
+Traefik only knows that a backend is down when the service has a
+[health check](https://doc.traefik.io/traefik/reference/routing-configuration/http/load-balancing/service/). Without one
+NETsync shows *not checked* instead of claiming it is up. HTTP services are read; TCP and UDP services are not.
+
+## Problems
+
+| Service | State |
+|---|---|
+| API | CRIT when the proxy can't be read |
+| Site *name* | WARN when some of its backends are down, CRIT when all are |
+| Server errors | share of 5xx answers since the last read: WARN 10 %, CRIT 30 %, from 20 requests on |
+| Certificates | days until the next one expires: WARN 14, CRIT 3. Expired for over 30 days counts as not in use |
+| Configuration | WARN when Traefik refuses a router or service |
+
+Change the limits in **Threshold rules** (checks `proxy_errors`, `proxy_cert`). Notification rules have the type
+*Reverse proxies*.
+
+## TCP retransmissions
+
+Neither proxy reports TCP retransmissions: the Linux kernel counts them. Choose the server the proxy **runs on** and its
+TCP charts appear under the proxy. With [netsync-tcp](TCP-RETRANSMITS.md) on that server they are split by type: when
+outgoing connection attempts go unanswered, look for a backend that is down on the same page.
+
+## Privacy
+
+Zoraxy's statistics include visitors' IP addresses, the URLs they opened and their browsers. NETsync takes only totals
+from that answer and never stores or shows the rest. Backend addresses are for operators and admins, the proxy's own
+address for admins. Customer accounts don't see the page.

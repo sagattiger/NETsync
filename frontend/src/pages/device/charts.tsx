@@ -11,7 +11,11 @@ import { ns } from "../../lib/chartTheme";
 
 /** Same colours as the RAM bar: used orange, buffers red, cached amber, free grey. */
 export const MEMORY_COLORS = () => [ns("orange"), ns("red"), ns("amber"), ns("grey", 0.35)];
-const PRESET_COLORS: Record<string, () => string[]> = { mem_detail: MEMORY_COLORS };
+const PRESET_COLORS: Record<string, () => string[]> = {
+  mem_detail: MEMORY_COLORS,
+  proxy_codes: () => [ns("green"), ns("purple"), ns("amber"), ns("red")],
+  proxy_error_pct: () => [ns("red")],
+};
 
 /** Device-level series with data in the last hours. */
 export function useMetricNames(deviceId: number) {
