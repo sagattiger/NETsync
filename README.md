@@ -16,7 +16,8 @@ service states, threshold rules, problem views, acknowledgements, downtimes and 
   storage, disk I/O, temperature, fan speed), Graphs, Services, Latency, Syslog, Events, Settings
 - **Linux host metrics** over plain SNMP: CPU model and cores, load, detailed memory and swap, sensors,
   disk I/O, IP/TCP/UDP/SNMP statistics, see [docs/HOST-METRICS.md](docs/HOST-METRICS.md). Intel Optane swap
-  detection: [docs/OPTANE-SWAP.md](docs/OPTANE-SWAP.md)
+  detection: [docs/OPTANE-SWAP.md](docs/OPTANE-SWAP.md). TCP retransmissions by type:
+  [docs/TCP-RETRANSMITS.md](docs/TCP-RETRANSMITS.md)
 - **Housekeeping**: every poll for 30 days, hourly averages for 1 year, daily averages for 5 years,
   compression, and adjustable retention for graphs, syslog and events (Setup → Housekeeping)
 - **Service states and threshold rules** in the CheckMK style (per check, device group and item regex,

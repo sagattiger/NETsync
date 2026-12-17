@@ -11,6 +11,7 @@ const SECTIONS: [string, string, string[]][] = [
   ["memory", "Memory", ["mem_usage", "mem_detail", "swap_usage"]],
   ["storage", "Storage", ["swap_io", "system_io"]],
   ["netstats", "Network stack", ["ip_stats", "ip_frag", "icmp", "icmp_info", "tcp_conns", "tcp_segments", "tcp_retrans",
+    "tcp_rtx_types", "tcp_rtx_data", "tcp_half_open",
     "tcp_failures", "tcp_opens", "udp_traffic", "udp_errors", "ip_errors", "snmp_stats", "snmp_packets",
     "ipv4_packets", "ipv4_frag", "ipv6_packets", "ipv6_frag"]],
   ["poller", "Poller", ["latency_avg", "latency", "snmp_response", "poller_duration", "poller_requests",

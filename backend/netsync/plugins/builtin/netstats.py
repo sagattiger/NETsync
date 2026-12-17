@@ -3,9 +3,18 @@
 Answers questions like: how many TCP connections are established, are segments being
 retransmitted, are connection attempts failing, are UDP datagrams being dropped or sent
 to closed ports.
+
+TCP-MIB only has the total of retransmitted segments. With the optional ``netsync-tcp`` extend (agents/netsync-tcp,
+docs/TCP-RETRANSMITS.md) they are split by type. In the Linux kernel every retransmitted segment is in RetransSegs, and:
+  TCPSynRetrans         SYN or SYN/ACK: a connection attempt nobody answered (both directions), never data
+  TCPFastRetrans        data lost on a connection that keeps flowing
+  TCPSlowStartRetrans   more data sent again after a timeout
+  the rest              first segment after a timeout, and tail loss probes
+TCPTimeouts also counts timeouts of unanswered connection attempts, so on its own it doesn't mean data was lost.
 """
 
 from netsync.plugins.base import CheckResult, ComponentSpec, DeviceContext, MetricSample, Module, PollResult
+from netsync.plugins.builtin.docker import read_output
 
 TCP = "1.3.6.1.2.1.6"
 UDP = "1.3.6.1.2.1.7"
@@ -84,6 +93,38 @@ KIND, INDEX = "netstat", "0"
 MIN_SEGS_FOR_RETRANS = 10  # segments/s sent before the retransmit percentage is meaningful
 
 
+TCP_EXTEND = "netsync-tcp"
+TCP_EXTEND_COUNTERS = {
+    "OutSegs": "tcpx_out_segs", "RetransSegs": "tcpx_retrans_segs", "TCPSynRetrans": "tcp_rtx_syn",
+    "TCPFastRetrans": "tcp_rtx_fast", "TCPSlowStartRetrans": "tcp_rtx_slowstart",
+    "TCPLostRetransmit": "tcp_rtx_lost", "TCPTimeouts": "tcp_timeouts",
+}
+TCP_EXTEND_GAUGES = {"SynSent": "tcp_syn_sent", "SynRecv": "tcp_syn_recv"}
+RTX_TYPES = ("tcpx_out_segs", "tcpx_retrans_segs", "tcp_rtx_syn", "tcp_rtx_fast", "tcp_rtx_slowstart")
+
+
+def parse_tcp_extend(output: str) -> dict[str, int]:
+    """'TCPSynRetrans 12' lines of the netsync-tcp extend -> {"tcp_rtx_syn": 12}."""
+    names = {**TCP_EXTEND_COUNTERS, **TCP_EXTEND_GAUGES}
+    out = {}
+    for line in (output or "").splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0] in names and parts[1].isdigit():
+            out[names[parts[0]]] = int(parts[1])
+    return out
+
+
+def retransmit_types(rates: dict[str, float]) -> dict[str, float] | None:
+    """Retransmitted data per second, what of it has no counter of its own, and its % of the segments sent.
+    None without the extend. All counters come from the same run of the script, so they can be subtracted."""
+    if any(k not in rates for k in RTX_TYPES):
+        return None
+    data = max(0.0, rates["tcpx_retrans_segs"] - rates["tcp_rtx_syn"])
+    other = max(0.0, data - rates["tcp_rtx_fast"] - rates["tcp_rtx_slowstart"])
+    sent = rates["tcpx_out_segs"]
+    return {"tcp_rtx_data": data, "tcp_rtx_timeout": other, "tcp_rtx_data_pct": data / sent * 100 if sent > 0 else 0.0}
+
+
 def rate_fmt(v: float) -> str:
     return f"{v:.0f}/s" if v >= 10 else f"{v:.2f}/s"
 
@@ -97,10 +138,12 @@ class NetstatsModule(Module):
         r = await ctx.snmp.get(GAUGES["tcp_estab"], COUNTERS["udp_in_datagrams"])
         if all(v is None for v in r.values()):
             return []
-        return [ComponentSpec(KIND, INDEX, "Network stack", attrs={})]
+        tcp_types = bool(parse_tcp_extend(await read_output(ctx.snmp, TCP_EXTEND) or ""))
+        return [ComponentSpec(KIND, INDEX, "Network stack", attrs={"tcp_types": tcp_types})]
 
     async def poll(self, ctx: DeviceContext):
-        if not ctx.components(KIND):
+        comps = ctx.components(KIND)
+        if not comps:
             return PollResult()
         oids = {**GAUGES, **COUNTERS}
         names = list(oids)
@@ -115,7 +158,10 @@ class NetstatsModule(Module):
         for idx, row in per_version.items():
             if (ver := IP_VERSIONS.get(idx)):
                 cur |= {f"{ver}_{k}": v for k, v in row.items() if isinstance(v, int)}
-        counter_names = [n for n in cur if n not in GAUGES]
+        if (getattr(comps[0], "attrs", None) or {}).get("tcp_types"):
+            cur |= parse_tcp_extend(await read_output(ctx.snmp, TCP_EXTEND) or "")
+        gauges = {*GAUGES, *TCP_EXTEND_GAUGES.values()}
+        counter_names = [n for n in cur if n not in gauges]
 
         now = ctx.now.timestamp()
         prev = ctx.previous(KIND, INDEX)
@@ -126,11 +172,13 @@ class NetstatsModule(Module):
             if name in cur and name in prev and 0 < dt < 3600 and cur[name] >= prev[name]:
                 rates[name] = (cur[name] - prev[name]) / dt
 
-        result = PollResult(values={(KIND, INDEX): {"ts": now, **cur, **{f"{k}_rate": v for k, v in rates.items()}}})
+        types = retransmit_types(rates)
+        result = PollResult(values={(KIND, INDEX): {"ts": now, **cur, **{f"{k}_rate": v for k, v in rates.items()},
+                                                    **(types or {})}})
         # Device-level series so dashboards can graph them without picking a component.
-        if "tcp_estab" in cur:
-            result.metrics.append(MetricSample("tcp_estab", cur["tcp_estab"]))
-        result.metrics += [MetricSample(name, value) for name, value in rates.items()]
+        result.metrics += [MetricSample(name, cur[name]) for name in sorted(gauges) if name in cur]
+        result.metrics += [MetricSample(name, value) for name, value in rates.items() if not name.startswith("tcpx_")]
+        result.metrics += [MetricSample(name, value) for name, value in (types or {}).items()]
 
         if not rates:
             return result
@@ -142,9 +190,17 @@ class NetstatsModule(Module):
         # On an almost idle host a couple of retransmits are a huge percentage (e.g. 5 of 8
         # segments = 62%): only judge the rate when there is real traffic.
         judged = out_segs >= MIN_SEGS_FOR_RETRANS
+        # With the types known, only lost data is judged: unanswered connection attempts (port scanners, or a
+        # server that is down) are retransmits too, but no connection is losing data.
+        detail = ""
+        if types:
+            detail = (f": data {types['tcp_rtx_data_pct']:.2f}%, unanswered connection attempts "
+                      f"{rate_fmt(rates['tcp_rtx_syn'])} (waiting now: {cur.get('tcp_syn_sent', 0)} outgoing, "
+                      f"{cur.get('tcp_syn_recv', 0)} incoming)")
+        judged_pct = types["tcp_rtx_data_pct"] if types else retrans_pct
         result.checks.append(CheckResult(
-            "tcp_retrans", "TCP", value=retrans_pct if judged else None, unit="%",
-            output=(f"{cur.get('tcp_estab', 0)} established, retransmits {retrans_pct:.2f}%"
+            "tcp_retrans", "TCP", value=judged_pct if judged else None, unit="%",
+            output=(f"{cur.get('tcp_estab', 0)} established, retransmits {retrans_pct:.2f}%{detail}"
                     f"{'' if judged else f' (low traffic, {out_segs:.1f} segs/s - not evaluated)'}, "
                     f"failed opens {rate_fmt(rates.get('tcp_attempt_fails', 0))}, "
                     f"resets {rate_fmt(rates.get('tcp_estab_resets', 0) + rates.get('tcp_out_rsts', 0))}, "

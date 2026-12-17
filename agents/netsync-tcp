@@ -1,0 +1,16 @@
+#!/bin/sh
+# NETsync: why TCP segments are retransmitted (docs/TCP-RETRANSMITS.md). Counters only, no addresses.
+# Run by snmpd:  extend netsync-tcp /usr/local/bin/netsync-tcp
+echo "# netsync-tcp 1"
+# netstat and snmp hold pairs of lines: "TcpExt: <names>", then "TcpExt: <values>"
+awk '
+  $1 != "TcpExt:" && $1 != "Tcp:" { next }
+  !($1 in seen) { seen[$1] = 1; for (i = 2; i <= NF; i++) name[$1, i] = $i; next }
+  { for (i = 2; i <= NF; i++)
+      if (name[$1, i] ~ /^(OutSegs|RetransSegs|TCPSynRetrans|TCPFastRetrans|TCPSlowStartRetrans|TCPLostRetransmit|TCPTimeouts)$/)
+        print name[$1, i], $i }
+' /proc/net/netstat /proc/net/snmp
+# connections waiting for an answer now: 02 = SYN sent (we are calling), 03 = SYN received (a client is calling)
+cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | awk '
+  $4 == "02" { out++ } $4 == "03" { in_++ }
+  END { print "SynSent", out + 0; print "SynRecv", in_ + 0 }'

@@ -115,10 +115,10 @@ def container_state(c: dict) -> tuple[int, str]:
     return State.CRIT, c.get("status") or st or "unknown"
 
 
-async def read_output(snmp) -> str | None:
-    """The extend's output, or None when this host has no netsync-docker extend."""
+async def read_output(snmp, extend: str = EXTEND) -> str | None:
+    """The extend's output, or None when this host doesn't have it."""
     try:
-        rows = await snmp.walk(f"{NS_EXTEND_OUT_LINE}.{extend_index(EXTEND)}")
+        rows = await snmp.walk(f"{NS_EXTEND_OUT_LINE}.{extend_index(extend)}")
     except Exception:  # noqa: BLE001 - agents without NET-SNMP-EXTEND-MIB
         return None
     if not rows:
