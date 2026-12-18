@@ -215,5 +215,7 @@ body { @apply bg-bg text-fg text-sm antialiased font-sans; }
 .topo-geo-flow { animation: topo-geo-flow 2s linear infinite; }
 @keyframes topo-geo-flow { from { stroke-dashoffset: 17; } to { stroke-dashoffset: 0; } }
 .topo-geo-rate { transform: translate(-50%, -50%); display: inline-block; white-space: nowrap; padding: 1px 6px; border-radius: 6px; border: 1px solid; background: #070b14e6; color: #e2e8f0; font: 10px/1.5 ui-monospace, monospace; }
+.topo-wx-chip { margin-top: 3px; padding: 1px 7px; border-radius: 8px; border: 1px solid; background: #070b14e6; color: #e2e8f0; font: 11px/1.6 system-ui, sans-serif; white-space: nowrap; }
+.topo-wx-event { width: 24px; height: 24px; border-radius: 12px; border: 1.5px solid; background: #070b14d9; font-size: 13px; line-height: 21px; text-align: center; }
 .leaflet-tooltip.topo-tip { background: #0b1220f2; color: #e2e8f0; border: 1px solid #1e293b; border-radius: 8px; font-size: 11px; }
 @media (prefers-reduced-motion: reduce) { .topo-geo-flow, .topo-crit-site .topo-site-tile { animation: none; } }

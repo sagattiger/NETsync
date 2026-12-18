@@ -41,8 +41,14 @@ plugin = Plugin(
          "help": "Put every monitored device on the diagram and find the links between them (LLDP, CDP, MikroTik "
                  "neighbours, MAC and ARP tables, subnets). Off: the diagram holds the devices an admin adds. The "
                  "guests of a Proxmox host are always found."},
+        {"key": "weather", "label": "Weather on the map", "type": "bool",
+         "help": "Forecast, warnings, fires and floods around your sites. The position of each site, rounded to about "
+                 "1 km, is sent to MET Norway for its forecast."},
+        {"key": "weather_contact", "label": "Contact for the weather service", "type": "text",
+         "help": "Optional: your website or a company email. MET Norway asks for one, so it can warn you instead of "
+                 "blocking you if something goes wrong. Sent with each forecast request."},
     ],
-    defaults={"auto_discovery": False},
+    defaults={"auto_discovery": False, "weather": False, "weather_contact": ""},
     hooks={"settings_saved": [_rediscover]},
     router=_router(),
     builtin=True,

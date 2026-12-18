@@ -6,6 +6,7 @@ import "leaflet/dist/leaflet.css";
 import { api, fmtBps } from "../api";
 import { useMe } from "./probes/shared";
 import { C, ICON_SVG, STATE_COLOR, rateDuration, rateWidth, shortBps, utilColor } from "./topology/shared";
+import { SiteWeather, WeatherMenu, siteChip, useWeather, useWeatherLayers, type WeatherState } from "./topology/weather";
 
 interface GeoHost { id: number; hostname: string; state: number | null; type: string; crit: number; warn: number }
 interface GeoSite {
@@ -25,7 +26,7 @@ const KIND = { datacenter: { icon: "server", label: "Data center" }, pop: { icon
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** The marker of a site, as HTML for a Leaflet divIcon (names are escaped). */
-function markerHtml(s: GeoSite, selected: boolean): string {
+function markerHtml(s: GeoSite, selected: boolean, chip: string): string {
   const ring = s.state == null ? C.unknown : STATE_COLOR[s.state] ?? C.unknown;
   const tint = s.state === 0 ? C.cyan : ring;
   const bubble = (n: number, color: string) => n
@@ -37,6 +38,7 @@ function markerHtml(s: GeoSite, selected: boolean): string {
     </div>
     <div class="topo-site-name">${esc(s.name)}</div>
     <div class="topo-site-sub">${esc(KIND[s.kind]?.label ?? "Site")} · ${s.devices} device${s.devices === 1 ? "" : "s"}</div>
+    ${chip}
   </div>`;
 }
 
@@ -65,6 +67,9 @@ export default function TopologyMap() {
     map.current = m;
     return () => { m.remove(); map.current = null; };
   }, []);
+
+  const wx = useWeather();
+  useWeatherLayers(map, wx);
 
   // draw sites and links again whenever the numbers change
   useEffect(() => {
@@ -104,7 +109,7 @@ export default function TopologyMap() {
     }
     for (const s of data.sites) {
       L.marker([s.lat, s.lon], {
-        icon: L.divIcon({ className: "", html: markerHtml(s, s.id === picked), iconSize: [140, 100], iconAnchor: [70, 28] }),
+        icon: L.divIcon({ className: "", html: markerHtml(s, s.id === picked, siteChip(wx, s.id)), iconSize: [140, 100], iconAnchor: [70, 28] }),
         riseOnHover: true, zIndexOffset: s.state === 2 ? 1000 : 0,
       }).on("click", (e) => { L.DomEvent.stopPropagation(e); setPicked(s.id); }).addTo(g);
     }
@@ -113,7 +118,7 @@ export default function TopologyMap() {
       if (data.sites.length === 1) m.setView([data.sites[0].lat, data.sites[0].lon], 12);
       else m.fitBounds(L.latLngBounds(data.sites.map((s) => [s.lat, s.lon] as [number, number])), { padding: [90, 90] });
     }
-  }, [data, picked, labels]);
+  }, [data, picked, labels, wx.data, wx.shown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const site = data?.sites.find((s) => s.id === picked) ?? null;
   const siteLinks = useMemo(() => (data?.links ?? []).filter((l) => picked != null && (l.a === picked || l.b === picked)), [data, picked]);
@@ -138,6 +143,7 @@ export default function TopologyMap() {
         </label>
         <button className="h-8 px-2.5 rounded-md text-xs font-medium" style={{ background: "#111a2e", border: `1px solid ${C.line}` }}
           onClick={() => { fitted.current = false; refresh(); }}>Fit</button>
+        <WeatherMenu wx={wx} admin={admin} />
       </div>
 
       <div className="absolute top-3 right-3 z-[500] flex gap-2">
@@ -161,15 +167,15 @@ export default function TopologyMap() {
       {isError && <div className="absolute inset-0 z-[600] flex items-center justify-center text-sm" style={{ color: C.muted }}>The map could not be loaded.</div>}
 
       {site && (
-        <SitePanel site={site} links={siteLinks} nameOf={nameOf} admin={admin} others={(data?.sites ?? []).filter((s) => s.id !== site.id)}
+        <SitePanel site={site} links={siteLinks} nameOf={nameOf} admin={admin} wx={wx} others={(data?.sites ?? []).filter((s) => s.id !== site.id)}
           onClose={() => setPicked(null)} onDiagram={() => nav(`/topology?site=${site.id}`)} onChanged={refresh} />
       )}
     </div>
   );
 }
 
-function SitePanel({ site, links, nameOf, admin, others, onClose, onDiagram, onChanged }: {
-  site: GeoSite; links: GeoLink[]; nameOf: (id: number) => string; admin: boolean; others: GeoSite[];
+function SitePanel({ site, links, nameOf, admin, wx, others, onClose, onDiagram, onChanged }: {
+  site: GeoSite; links: GeoLink[]; nameOf: (id: number) => string; admin: boolean; wx: WeatherState; others: GeoSite[];
   onClose: () => void; onDiagram: () => void; onChanged: () => void;
 }) {
   const [to, setTo] = useState(""), [label, setLabel] = useState(""), [err, setErr] = useState<string | null>(null);
@@ -194,6 +200,7 @@ function SitePanel({ site, links, nameOf, admin, others, onClose, onDiagram, onC
       <button className="mt-3 h-8 px-3 rounded-md text-xs font-medium" style={{ background: C.cyan, color: "#070b14" }} onClick={onDiagram}>
         Open in the diagram
       </button>
+      <SiteWeather wx={wx} id={site.id} />
 
       <div className="mt-4 text-[11px] uppercase tracking-wider" style={{ color: C.muted }}>Devices ({site.devices})</div>
       <ul className="mt-1 space-y-1">

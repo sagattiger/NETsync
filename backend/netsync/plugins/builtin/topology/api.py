@@ -293,24 +293,56 @@ async def add_devices(body: DevicesIn, session: Session, user=require(Role.ADMIN
     return {"added": len(ids)}
 
 
-class DiscoveryIn(BaseModel):
+class SwitchIn(BaseModel):
     on: bool
 
 
-@router.put("/discovery")
-async def set_discovery(body: DiscoveryIn, session: Session, user=require(Role.ADMIN)):
-    """Turn the discovery of devices and links on the main diagram on or off."""
+async def _save_setting(session, key: str, value) -> dict:
     from netsync.plugins import settings as plugin_settings
-    from netsync.plugins.builtin.topology import _rediscover
 
     row = await session.get(PluginSetting, "topology")
     if row is None:
         row = PluginSetting(name="topology", enabled=True, config={})
         session.add(row)
-    row.config = {**(row.config or {}), "auto_discovery": body.on}
+    row.config = {**(row.config or {}), key: value}
     await session.commit()
     plugin_settings.invalidate("topology")
-    return {"on": body.on, "note": await _rediscover(session, row.config)}
+    return row.config
+
+
+@router.put("/discovery")
+async def set_discovery(body: SwitchIn, session: Session, user=require(Role.ADMIN)):
+    """Turn the discovery of devices and links on the main diagram on or off."""
+    from netsync.plugins.builtin.topology import _rediscover
+
+    return {"on": body.on, "note": await _rediscover(session, await _save_setting(session, "auto_discovery", body.on))}
+
+
+@router.put("/weather")
+async def set_weather(body: SwitchIn, session: Session, user=require(Role.ADMIN)):
+    """Turn the weather on the map on or off."""
+    await _save_setting(session, "weather", body.on)
+    return {"on": body.on}
+
+
+@router.get("/weather")
+async def get_weather(session: Session, user: StaffUser):
+    """Forecast, warnings, fires and disasters around the sites that have a position."""
+    from netsync.plugins.builtin.topology import weather
+
+    row = await session.get(PluginSetting, "topology")
+    config = (row.config if row else None) or {}
+    if not config.get("weather"):
+        return {"on": False}
+    sites = [{"id": s.id, "lat": s.lat, "lon": s.lon}
+             for s in await session.scalars(select(Site).where(Site.lat.is_not(None), Site.lon.is_not(None)))]
+    power: dict[int, tuple[int, int]] = {}
+    for site_id, status in await session.execute(
+            select(Device.site_id, Device.status).where(Device.site_id.is_not(None), real_device(), monitored())):
+        total, dark = power.get(site_id, (0, 0))
+        power[site_id] = (total + 1, dark + (status == State.CRIT))
+    await session.commit()  # don't hold a database connection while the weather services answer
+    return {"on": True, **await weather.collect(sites, power, config.get("weather_contact"))}
 
 
 class AppItem(BaseModel):

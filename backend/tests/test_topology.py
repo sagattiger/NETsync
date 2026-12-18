@@ -337,4 +337,4 @@ def test_duplex_and_bond_members_from_snmp():
 def test_discovery_is_off_by_default():
     from netsync.plugins.builtin.topology import plugin
 
-    assert plugin.defaults == {"auto_discovery": False}
+    assert plugin.defaults["auto_discovery"] is False and plugin.defaults["weather"] is False

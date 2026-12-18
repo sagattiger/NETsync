@@ -137,6 +137,8 @@ Endpoints under `/api/plugins/topology`:
 | `PATCH /links` | admin | change the look, label and ports of a link |
 | `POST /links`, `DELETE /links?view=&key=` | admin | draw or delete (hide) a link |
 | `POST /nodes`, `PATCH /nodes`, `DELETE /nodes?view=&key=` | admin | custom nodes, names and icons, delete (hide) |
+| `GET /weather` | staff | forecast and risks per site, warnings, fires, disasters |
+| `PUT /weather` | admin | turn the weather on the map on or off |
 | `POST /restore?view=` | admin | show the deleted automatic links and devices again |
 
 ## Icons
@@ -165,3 +167,38 @@ device state. The vendor logo in the corner comes from Simple Icons, like on the
 Map tiles are loaded from tile.openstreetmap.org by each browser that opens the page; NETsync itself sends nothing
 there.
 
+### Weather
+
+**Map → Weather** shows what the weather is doing to your sites. It is off until an admin turns it on. Each person picks
+the layers they want to see.
+
+| Layer | Source | How fresh |
+|---|---|---|
+| Forecast, wind, rain and snow at each site | MET Norway | next 12 hours, renewed every 30 minutes or more |
+| Official warnings (storms, heavy rain, wind…) | INMET, Brazil only | 10 minutes |
+| Storm clouds | NASA GIBS: GOES and Himawari satellites (Americas, Asia and Pacific) | about 30-60 minutes |
+| Rain | NASA GIBS: GPM IMERG satellite estimate, worldwide | several hours old: the menu shows how many |
+| Snow cover | NASA GIBS: VIIRS | yesterday's picture |
+| Floods and cyclones | GDACS, worldwide | 30 minutes |
+| Fires | INPE, South America (last 3 hours); GDACS, large fires worldwide | 10 minutes |
+
+Each site shows its weather now, and an icon with a yellow, orange or red border when there is a risk:
+
+| Risk | Yellow | Orange | Red |
+|---|---|---|---|
+| Rain in one of the next 12 hours | 7 mm | 15 mm | 30 mm |
+| Snow in the next 12 hours | 2 cm | 10 cm | 20 cm |
+| Wind (10-minute average) | 45 km/h | 62 km/h | 90 km/h |
+| Fire seen nearby | 25 km | 10 km | 3 km |
+| INMET warning covering the site | Perigo Potencial | Perigo | Grande Perigo |
+| GDACS event (flood 100 km, fire 50 km, cyclone 300 km) | green | orange | red |
+| Power | - | its only device is unreachable | all its devices are unreachable |
+
+**Power cuts:** there is no public feed of them, so NETsync looks at your own devices. When every monitored device of a
+site is unreachable, the site is marked as a possible power cut or lost uplink. Warnings that mention power cuts say so.
+
+These are hints on the map; they don't raise problems or send notifications.
+
+**Privacy:** only MET Norway is told where your sites are, rounded to 2 decimals (about 1 km). The NETsync server asks for
+the data and keeps it in Redis; the NASA pictures are loaded by each browser. MET Norway asks for a contact: you can set
+one in Settings → Plugins → Topology.
