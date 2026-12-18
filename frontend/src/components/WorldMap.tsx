@@ -20,7 +20,7 @@ export interface MapDevice {
   id: number; hostname: string; status: number; disabled: boolean; os: string | null; device_type: string | null;
   site_id: number | null; lat: number; lon: number; warn: number; crit: number; unknown: number; location: string | null;
 }
-export interface MapSite { id: number; name: string; kind: "site" | "datacenter"; lat: number; lon: number; address: string | null }
+export interface MapSite { id: number; name: string; kind: "site" | "pop" | "datacenter"; lat: number; lon: number; address: string | null }
 interface MapData { devices: MapDevice[]; sites: MapSite[]; unplaced: number }
 
 export const REGIONS: Record<string, { label: string; center: [number, number]; zoom: number }> = {
@@ -214,7 +214,7 @@ export function WorldMap({ height = 420, center, zoom, style = "auto", hideSites
             {open.g.site ? <span style={{ color: look.site }}><Icon name="server" className="w-4 h-4" /></span> : <Icon name="globe" className="w-4 h-4 text-muted" />}
             <div className="min-w-0 flex-1">
               <div className="text-sm font-semibold text-strong truncate">{open.g.site?.name ?? open.g.devices[0]?.location ?? "Devices here"}</div>
-              <div className="text-xxs text-muted">{open.g.site ? (open.g.site.kind === "datacenter" ? "Data center" : "Site") : `${open.g.lat.toFixed(4)}, ${open.g.lon.toFixed(4)}`}
+              <div className="text-xxs text-muted">{open.g.site ? (open.g.site.kind === "datacenter" ? "Data center" : open.g.site.kind === "pop" ? "POP" : "Site") : `${open.g.lat.toFixed(4)}, ${open.g.lon.toFixed(4)}`}
                 {open.g.site?.address ? ` · ${open.g.site.address}` : ""} · {open.g.devices.length} device{open.g.devices.length === 1 ? "" : "s"}</div>
             </div>
             <button className="p-1 text-muted hover:text-strong" onClick={() => setOpen(null)}><Icon name="x" className="w-4 h-4" /></button>

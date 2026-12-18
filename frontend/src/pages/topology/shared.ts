@@ -25,7 +25,7 @@ export interface TNode {
   device_id?: number; hostname?: string; ip?: string | null; auto_type?: string;
   os?: string | null; vendor?: string | null; sys_descr?: string | null; device_type?: string | null;
   virtualization?: string | null; state?: number; reason?: string | null; crit?: number; warn?: number;
-  guests?: number; guest_id?: number | null; cidr?: string; members?: number;
+  guests?: number; guest_id?: number | null; cidr?: string; members?: number; site_id?: number | null;
 }
 
 export interface TLink {

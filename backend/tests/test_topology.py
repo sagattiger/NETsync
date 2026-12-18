@@ -229,3 +229,26 @@ def test_lldp_port_id_mac_shared_by_a_bridge_is_not_guessed():
            2: {"lldp": [{"if": "1", "name": "rou001", "port_id": m, "chassis": m, "ip": None}]}}
     [x] = logic.build(devices, ports, obs)["links"]
     assert (x["a_port"], x["b_port"]) == ("4", "1")
+
+
+def test_site_links_add_up_device_links_between_two_sites():
+    nodes = [{"key": "dev:1", "hostname": "r1", "site_id": 2}, {"key": "dev:2", "hostname": "r2", "site_id": 1},
+             {"key": "dev:3", "hostname": "sw", "site_id": 2}, {"key": "net:10.0.0.0/24", "site_id": None}]
+    links = [
+        {"a": "dev:1", "b": "dev:2", "a_port_name": "ether1", "b_port_name": "ether2", "tx_bps": 10.0, "rx_bps": 4.0,
+         "util": 20.0, "up": True, "layer": "physical", "source": "lldp"},
+        {"a": "dev:3", "b": "dev:2", "a_port_name": "p1", "b_port_name": "p9", "tx_bps": 1.0, "rx_bps": None,
+         "util": 50.0, "up": False, "layer": "logical", "source": "subnet"},
+        {"a": "dev:1", "b": "dev:3", "tx_bps": 99.0, "rx_bps": 99.0, "layer": "physical"},  # same site: not a site link
+        {"a": "dev:2", "b": "net:10.0.0.0/24", "tx_bps": 5.0, "rx_bps": 5.0, "layer": "logical"},  # no site
+    ]
+    [x] = api.site_links(nodes, links)
+    # site 1 -> site 2: the traffic is flipped because the links go from site 2 to site 1
+    assert (x["a"], x["b"], x["count"], x["physical"]) == (1, 2, 2, 1)
+    assert (x["tx_bps"], x["rx_bps"], x["util"], x["up"]) == (4.0, 11.0, 50.0, False)
+    assert x["members"][0] == {"a": "r2", "a_port": "ether2", "b": "r1", "b_port": "ether1", "source": "lldp",
+                               "layer": "physical"}
+
+
+def test_geo_view_and_site_keys_are_accepted():
+    assert api.check_view("geo") == "geo" and api.check_key("site:3") == "site:3"

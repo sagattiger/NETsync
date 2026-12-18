@@ -10,7 +10,9 @@ import { Card, Empty, Modal, hostTone } from "../components/ui";
 import { useTheme } from "../theme";
 import { useMe } from "./probes/shared";
 
-export interface SiteRow { id: number; name: string; kind: "site" | "datacenter"; lat: number | null; lon: number | null; address: string | null; description: string | null; devices: number }
+export const KIND_LABEL: Record<string, string> = { site: "Site", pop: "POP", datacenter: "Data center" };
+
+export interface SiteRow { id: number; name: string; kind: "site" | "pop" | "datacenter"; lat: number | null; lon: number | null; address: string | null; description: string | null; devices: number }
 
 /** A map to click on: sets the position, zoom and drag to be precise. */
 export function PickMap({ lat, lon, onPick, height = 260 }: { lat: number | null; lon: number | null; onPick: (lat: number, lon: number) => void; height?: number }) {
@@ -64,8 +66,8 @@ function SiteForm({ site, devices, onClose }: { site?: SiteRow; devices: Device[
           <label className="text-sm">Name<input className="input w-full mt-1" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Osasco DC" /></label>
           <label className="text-sm">Type
             <div className="seg mt-1 flex">
-              {(["site", "datacenter"] as const).map((k) => (
-                <button key={k} type="button" className={f.kind === k ? "bg-seg-active text-on-seg-active" : ""} onClick={() => setF({ ...f, kind: k })}>{k === "site" ? "Site" : "Data center"}</button>
+              {(["site", "pop", "datacenter"] as const).map((k) => (
+                <button key={k} type="button" className={f.kind === k ? "bg-seg-active text-on-seg-active" : ""} onClick={() => setF({ ...f, kind: k })}>{KIND_LABEL[k]}</button>
               ))}
             </div>
           </label>
@@ -165,7 +167,7 @@ export default function Sites() {
               {sites.map((s) => (
                 <tr key={s.id}>
                   <td className="text-strong font-medium">{s.name}</td>
-                  <td className="text-xs">{s.kind === "datacenter" ? "Data center" : "Site"}</td>
+                  <td className="text-xs">{KIND_LABEL[s.kind] ?? "Site"}</td>
                   <td className="font-mono text-xs">{s.lat != null && s.lon != null ? `${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}` : <span className="text-warn">not set</span>}</td>
                   <td className="hidden md:table-cell text-xs text-muted">{s.address ?? ""}</td>
                   <td className="tabular-nums">{s.devices}</td>

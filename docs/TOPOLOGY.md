@@ -104,3 +104,24 @@ device state. The vendor logo in the corner comes from Simple Icons, like on the
 ## Next
 
 A geographic view of POPs and data centres on OpenStreetMap, with the links between sites (phase 2).
+
+## Map of sites
+
+**Topology → Map** (`/topology/map`) puts your sites, POPs and data centers on an OpenStreetMap map.
+
+- **Where the positions come from:** Settings → Sites. Give each site a type (Site, POP or Data center), a latitude
+  and longitude, and pick its devices. A site without a position, or a device without a site, is counted in the note
+  at the bottom left.
+- **Markers** show the site's worst device state, a pulse when one is critical, and bubbles with the number of
+  critical and warning alerts.
+- **Lines between sites** are found by themselves: every diagram link whose two devices are at different sites is
+  added to the line between those sites, with its traffic both ways and the busiest port's use. A line with a port
+  down is red and dashed.
+- **Click a site** to see its devices, its links to other sites, and **Open in the diagram**, which shows only that
+  site's devices and what they connect to (`/topology?site=<id>`).
+- **Admins** can draw a line to another site for links NETsync can't see, such as fibre between POPs or a carrier
+  circuit. Drawn lines are violet and dotted.
+
+Map tiles are loaded from tile.openstreetmap.org by each browser that opens the page; NETsync itself sends nothing
+there.
+

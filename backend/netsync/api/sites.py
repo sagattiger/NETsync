@@ -12,7 +12,7 @@ router = APIRouter(tags=["sites"])
 
 class SiteIn(BaseModel):
     name: str = Field(min_length=1, max_length=128)
-    kind: str = Field("site", pattern="^(site|datacenter)$")
+    kind: str = Field("site", pattern="^(site|pop|datacenter)$")  # pop: an ISP point of presence
     lat: float | None = Field(None, ge=-90, le=90)
     lon: float | None = Field(None, ge=-180, le=180)
     address: str | None = Field(None, max_length=255)

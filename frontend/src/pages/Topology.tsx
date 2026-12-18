@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Background, BackgroundVariant, ConnectionMode, Controls, MiniMap, Panel, ReactFlow, ReactFlowProvider,
   useEdgesState, useNodesInitialized, useNodesState, useReactFlow, type Connection, type Edge, type FinalConnectionState, type Node,
@@ -47,6 +47,7 @@ function Topology() {
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const view = params.get("view") || "main";
+  const siteId = view === "main" && params.get("site") ? Number(params.get("site")) : null;
   const rf = useReactFlow();
   const wrap = useRef<HTMLDivElement>(null);
   const [edit, setEdit] = useState(false);
@@ -68,6 +69,16 @@ function Topology() {
   useEffect(() => { setNodes([]); setEdges([]); fitted.current = null; setPicked(null); }, [view, setNodes, setEdges]);
 
   const host = view.startsWith("host:") ? data?.nodes.find((n) => n.device_id === Number(view.slice(5))) : null;
+  const { data: siteList } = useQuery({ queryKey: ["sites"], queryFn: () => api<{ id: number; name: string }[]>("/sites"), enabled: siteId != null });
+  const siteName = siteList?.find((s) => s.id === siteId)?.name;
+  // one site: its devices, plus whatever they connect to outside it (shown faded)
+  const shown = useMemo(() => {
+    if (siteId == null || !data) return null;
+    const inside = new Set(data.nodes.filter((n) => n.site_id === siteId).map((n) => n.key));
+    const near = new Set(inside);
+    data.links.forEach((l) => { if (inside.has(l.a)) near.add(l.b); if (inside.has(l.b)) near.add(l.a); });
+    return { inside, near };
+  }, [data, siteId]);
   const q = search.trim().toLowerCase();
   const hits = useMemo(() => new Set((data?.nodes ?? []).filter((n) => q && [n.hostname, n.label, n.ip, n.cidr]
     .some((v) => (v ?? "").toLowerCase().includes(q))).map((n) => n.key)), [data, q]);
@@ -81,23 +92,25 @@ function Topology() {
       const fresh = data.nodes.map((n) => (known[n.key] ? { ...n, x: known[n.key].x, y: known[n.key].y } : n));
       const pos = layout(fresh, data.links, false);
       return fresh.map((n) => ({
-        id: n.key, type: "dev", position: pos[n.key], draggable: edit,
-        data: { ...n, edit, dim: !!q && !hits.has(n.key), hit: hits.has(n.key) } as unknown as Record<string, unknown>,
+        id: n.key, type: "dev", position: pos[n.key], draggable: edit, hidden: !!shown && !shown.near.has(n.key),
+        data: { ...n, edit, dim: (!!q && !hits.has(n.key)) || (!!shown && !shown.inside.has(n.key)), hit: hits.has(n.key) } as unknown as Record<string, unknown>,
       }));
     });
     setEdges(data.links.filter((l) => layers[l.layer]).map((l) => ({
       id: l.key, source: l.a, target: l.b, type: "link", sourceHandle: "c", targetHandle: "c", deletable: edit,
+      hidden: !!shown && !(shown.inside.has(l.a) || shown.inside.has(l.b)),
       data: { ...l, dim: !!q && !(hits.has(l.a) || hits.has(l.b)), showLabel: labels } as unknown as Record<string, unknown>,
     })));
-  }, [data, view, edit, layers, q, hits, labels, setNodes, setEdges]);
+  }, [data, view, edit, layers, q, hits, labels, shown, setNodes, setEdges]);
 
   const measured = useNodesInitialized();
   useEffect(() => {
-    if (measured && nodes.length && fitted.current !== view) {
-      fitted.current = view;
-      requestAnimationFrame(() => rf.fitView(FIT));
+    const fitKey = `${view}|${siteId ?? ""}`;
+    if (measured && nodes.length && fitted.current !== fitKey) {
+      fitted.current = fitKey;
+      setTimeout(() => rf.fitView(FIT), 80);  // after hidden nodes (another site) are out of the measure
     }
-  }, [measured, nodes.length, view, rf]);
+  }, [measured, nodes, view, siteId, rf]);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["topology", view] });
   const call = async (fn: () => Promise<unknown>) => {
@@ -143,10 +156,11 @@ function Topology() {
     return n ? (n.label || n.hostname || n.cidr || key) : key;
   };
   const counts = useMemo(() => {
-    const devs = (data?.nodes ?? []).filter((n) => n.kind === "device");
+    const devs = (data?.nodes ?? []).filter((n) => n.kind === "device" && (!shown || shown.inside.has(n.key)));
+    const links = (data?.links ?? []).filter((l) => !shown || shown.inside.has(l.a) || shown.inside.has(l.b));
     return { devices: devs.length, crit: devs.filter((n) => n.state === 2).length, warn: devs.filter((n) => n.state === 1).length,
-      links: data?.links.length ?? 0 };
-  }, [data]);
+      links: links.length };
+  }, [data, shown]);
 
   return (
     <div ref={wrap} className="relative mx-2 sm:mx-4 mb-3 h-[calc(100vh-4.5rem)] min-h-[520px] rounded-2xl overflow-hidden" style={{ background: C.bg, border: `1px solid ${C.line}` }}>
@@ -175,6 +189,9 @@ function Topology() {
             style={{ background: "#0b1220d9", border: `1px solid ${C.line}`, color: C.text }}>
             <button className="text-sm font-semibold hover:underline" onClick={() => setParams({})}>Network</button>
             {host && <><span style={{ color: C.muted }}>›</span><span className="text-sm font-semibold">{host.hostname} guests</span></>}
+            {siteId != null && <><span style={{ color: C.muted }}>›</span><span className="text-sm font-semibold">{siteName ?? "Site"}</span></>}
+            <Link to="/topology/map" className="h-8 px-2.5 ml-1 rounded-md text-xs font-medium leading-8"
+              style={{ background: "#111a2e", color: C.text, border: `1px solid ${C.line}` }} title="Sites, POPs and data centers on a map">Map</Link>
             <span className="w-px h-5 mx-1" style={{ background: C.line }} />
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find device, IP…"
               className="h-8 w-44 rounded-md px-2 text-sm outline-none" aria-label="Find a device"

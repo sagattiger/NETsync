@@ -15,13 +15,24 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 
 from netsync.api.deps import Session, StaffUser, device_scope, require
-from netsync.models import Component, Device, Role, Service, State, TopoLink, TopoNode, monitored, real_device
+from netsync.models import (
+    Component,
+    Device,
+    Role,
+    Service,
+    Site,
+    State,
+    TopoLink,
+    TopoNode,
+    monitored,
+    real_device,
+)
 from netsync.plugins.builtin.topology import logic
 from netsync.plugins.builtin.topology.neighbors import KIND as NBR_KIND
 
 router = APIRouter()
-VIEW_RE = re.compile(r"^(main|host:\d+)$")
-KEY_RE = re.compile(r"^(dev:\d+|net:[0-9./]{9,18}|custom:\d+|hub:\d+\.\d+)$")
+VIEW_RE = re.compile(r"^(main|host:\d+|geo)$")  # geo: links drawn between sites on the map
+KEY_RE = re.compile(r"^(dev:\d+|net:[0-9./]{9,18}|custom:\d+|hub:\d+\.\d+|site:\d+)$")
 ICONS = ("router", "switch", "firewall", "olt", "proxmox", "server", "vm", "lxc", "docker", "ap", "cloud", "internet",
          "other")
 
@@ -117,7 +128,7 @@ async def load_view(session, user, view: str) -> dict:
                 "hardware": d.hardware, "sys_descr": d.sys_descr, "kernel": d.kernel, "guests": len(guests_of.get(d.id, []))}
         a = alerts.get(d.id, {})
         nodes.append({
-            "key": key, "kind": "device", "device_id": d.id, "hostname": d.hostname, "ip": d.ip,
+            "key": key, "kind": "device", "device_id": d.id, "hostname": d.hostname, "ip": d.ip, "site_id": d.site_id,
             "label": (s.label if s else None), "type": (s.icon if s and s.icon else logic.node_type(info)),
             "auto_type": logic.node_type(info), "os": d.os, "vendor": d.vendor, "sys_descr": d.sys_descr,
             "device_type": d.device_type, "virtualization": d.virtualization, "app_logo": d.app_logo,
@@ -131,6 +142,7 @@ async def load_view(session, user, view: str) -> dict:
                       "cidr": net["cidr"], "members": len(net["members"]), "type": "cloud",
                       "x": s.x if s else None, "y": s.y if s else None})
     names = {d.id: d.hostname for d in devices}
+    site_of = {d.id: d.site_id for d in devices}
     port_names = {(dev, p["index"]): p["name"] for dev, ps in ports.items() for p in ps}
     for hub in built["hubs"]:
         if hub["key"] in hidden_nodes:
@@ -139,7 +151,8 @@ async def load_view(session, user, view: str) -> dict:
         nodes.append({"key": hub["key"], "kind": "hub", "type": (s.icon if s and s.icon else "switch"),
                       "label": (s.label if s else None) or "Unmanaged switch",
                       "behind": f"{names.get(hub['device'], '?')} {port_names.get((hub['device'], hub['port']), hub['port'])}",
-                      "members": len(hub["members"]), "x": s.x if s else None, "y": s.y if s else None})
+                      "members": len(hub["members"]), "site_id": site_of.get(hub["device"]),
+                      "x": s.x if s else None, "y": s.y if s else None})
     for k, s in saved.items():
         if k.startswith("custom:") and not s.hidden:
             nodes.append({"key": k, "kind": "custom", "label": s.label or "Node", "type": s.icon or "other",
@@ -325,3 +338,82 @@ async def restore(session: Session, user=require(Role.ADMIN), view: str = Query(
         n.hidden = False
     await session.commit()
     return {"ok": True}
+
+
+# --------------------------------------------------------------------------- map of sites (POPs, data centers)
+
+RANK = {State.OK: 0, State.UNKNOWN: 1, State.WARN: 2, State.CRIT: 3}  # which device state a site shows
+
+
+def site_links(nodes: list[dict], links: list[dict]) -> list[dict]:
+    """Pure: device links whose ends are at two different sites, added up per pair of sites. ``tx`` goes from the
+    site with the lower id to the other one."""
+    site_of = {n["key"]: n.get("site_id") for n in nodes}
+    name = {n["key"]: n.get("label") or n.get("hostname") or n["key"] for n in nodes}
+    out: dict[tuple[int, int], dict] = {}
+    for x in links:
+        sa, sb = site_of.get(x["a"]), site_of.get(x["b"])
+        if not sa or not sb or sa == sb:
+            continue
+        flip = sa > sb
+        a, b = (sb, sa) if flip else (sa, sb)
+        tx, rx = (x.get("rx_bps"), x.get("tx_bps")) if flip else (x.get("tx_bps"), x.get("rx_bps"))
+        agg = out.setdefault((a, b), {"key": f"site:{a}|site:{b}", "a": a, "b": b, "count": 0, "physical": 0,
+                                      "tx_bps": None, "rx_bps": None, "util": None, "up": None, "manual": False,
+                                      "members": []})
+        agg["count"] += 1
+        agg["physical"] += x.get("layer") == "physical"
+        if tx is not None:
+            agg["tx_bps"] = (agg["tx_bps"] or 0) + tx
+        if rx is not None:
+            agg["rx_bps"] = (agg["rx_bps"] or 0) + rx
+        if x.get("util") is not None:
+            agg["util"] = max(agg["util"] or 0, x["util"])
+        if x.get("up") is not None:
+            agg["up"] = (agg["up"] is not False) and x["up"]
+        ends = [(name.get(x["a"]), x.get("a_port_name")), (name.get(x["b"]), x.get("b_port_name"))]
+        if flip:
+            ends.reverse()
+        agg["members"].append({"a": ends[0][0], "a_port": ends[0][1], "b": ends[1][0], "b_port": ends[1][1],
+                               "source": x.get("source"), "layer": x.get("layer")})
+    return list(out.values())
+
+
+@router.get("/geo")
+async def geo(session: Session, user: StaffUser):
+    """Sites with a position, how their devices are doing, and the links between sites with their traffic."""
+    v = await load_view(session, user, "main")
+    sites = {s.id: s for s in await session.scalars(select(Site))}
+    agg: dict[int, dict] = {}
+    no_site = 0
+    for n in v["nodes"]:
+        if n["kind"] != "device":
+            continue
+        if not n.get("site_id"):
+            no_site += 1
+            continue
+        a = agg.setdefault(n["site_id"], {"devices": 0, "crit": 0, "warn": 0, "down": 0, "state": State.OK, "hosts": []})
+        a["devices"] += 1
+        a["crit"] += n.get("crit") or 0
+        a["warn"] += n.get("warn") or 0
+        a["down"] += n.get("state") == State.CRIT
+        if RANK.get(n.get("state"), 1) > RANK.get(a["state"], 0):
+            a["state"] = n["state"]
+        a["hosts"].append({"id": n["device_id"], "hostname": n["hostname"], "state": n.get("state"),
+                           "type": n.get("type"), "crit": n.get("crit") or 0, "warn": n.get("warn") or 0})
+    placed = {i for i, s in sites.items() if s.lat is not None and s.lon is not None}
+    out_sites = []
+    for i in sorted(placed, key=lambda i: sites[i].name.lower()):
+        s, a = sites[i], agg.get(i) or {"devices": 0, "crit": 0, "warn": 0, "down": 0, "state": None, "hosts": []}
+        out_sites.append({"id": i, "key": f"site:{i}", "name": s.name, "kind": s.kind, "lat": s.lat, "lon": s.lon,
+                          "address": s.address, **a, "hosts": sorted(a["hosts"], key=lambda h: (-RANK.get(h["state"], 1), h["hostname"]))})
+    links = [x for x in site_links(v["nodes"], v["links"]) if x["a"] in placed and x["b"] in placed]
+    for x in await session.scalars(select(TopoLink).where(TopoLink.view == "geo", TopoLink.hidden.is_(False))):
+        try:
+            a, b = int(x.a.split(":")[1]), int(x.b.split(":")[1])
+        except (IndexError, ValueError):
+            continue
+        if a in placed and b in placed:
+            links.append({"key": x.key, "a": a, "b": b, "count": 0, "physical": 0, "tx_bps": None, "rx_bps": None,
+                          "util": None, "up": None, "manual": True, "label": x.label, "members": []})
+    return {"sites": out_sites, "links": links, "unplaced_sites": len(sites) - len(placed), "devices_without_site": no_site}
