@@ -6,6 +6,7 @@ Per proxy (its virtual device): px_* metrics, one ``proxy_site`` component per s
   Server errors   share of 5xx answers since the last read (threshold rules for 'proxy_errors')
   Certificates    days until the next certificate expires ('proxy_cert')
   Configuration   WARN when Traefik refuses a router or service
+  Attack detection  WARN / CRIT during a flood of requests (attack.py); not there without request numbers
 """
 
 from __future__ import annotations
@@ -16,11 +17,11 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
-from netsync.models import Component, Device, ProxySource, Service, State
+from netsync.models import Component, CrowdSecSource, Device, ProxySource, Service, State
 from netsync.plugins.base import BackgroundService, CheckResult, MetricSample
-from netsync.plugins.builtin.proxies import client, logic
+from netsync.plugins.builtin.proxies import attack, client, logic
 
 log = logging.getLogger(__name__)
 
@@ -29,11 +30,20 @@ NAME_TTL_S = 12 * 3600
 _names: dict[str, tuple[str | None, float]] = {}  # address -> (reverse-DNS name, when it was looked up)
 SITE_KIND = "proxy_site"
 SITE_STATES = {"up": State.OK, "part": State.WARN, "down": State.CRIT}
+ATTACK = ("proxy_attack", "Attack detection")
+ATTACK_READ_S = 30  # how often a proxy is read during an attack...
+ATTACK_MAX_MS = 3000  # ...unless reading it is heavy work for it
+BASE_TTL_S = 3600
+# Requests per visitor address at the last read, to see who sends a flood. Only in memory: never stored.
+_visitors: dict[int, tuple[float, dict[str, float]]] = {}
+_bases: dict[int, tuple[dict, float]] = {}  # device id -> (what is normal, when it was looked up)
 LABELS = {"zoraxy": "Zoraxy", "traefik": "Traefik"}
 
 
-def evaluate(kind: str, state: dict | None, res: dict, now: float) -> dict[str, Any]:
-    """Pure: one read -> new source state, metrics and checks. On failure the last good numbers stay."""
+def evaluate(kind: str, state: dict | None, res: dict, now: float, watch: dict | None = None) -> dict[str, Any]:
+    """Pure: one read -> new source state, metrics and checks. On failure the last good numbers stay.
+
+    watch: what attack detection needs, {"cfg", "base", "ips", "bans"}; None when it is turned off."""
     state = dict(state or {})
     snap = None
     if res.get("ok"):
@@ -43,8 +53,12 @@ def evaluate(kind: str, state: dict | None, res: dict, now: float) -> dict[str, 
             res = {**res, "ok": False, "message": str(e)}
     if snap is None:
         msg = res.get("message") or "connection failed"
+        checks = [CheckResult("proxy_api", "API", state=State.CRIT, output=msg)]
+        if watch and (hit := attack.unreachable(state.get("attack"), msg, now)):
+            state["attack"] = hit["state"]
+            checks.append(CheckResult(*ATTACK, state=hit["level"], output=hit["output"]))
         return {"ok": False, "state": state, "metrics": {}, "sites": None, "site_metrics": {}, "message": msg,
-                "checks": [CheckResult("proxy_api", "API", state=State.CRIT, output=msg)]}
+                "checks": checks}
 
     prev = state.get("prev") or {}
     dt = now - prev.get("ts", 0)
@@ -75,6 +89,23 @@ def evaluate(kind: str, state: dict | None, res: dict, now: float) -> dict[str, 
                      **{k: m.get(k) for k in ("px_requests", "px_server_err", "px_error_pct", "px_latency_ms")}})
     metrics |= {"px_sites": len(snap["sites"]), "px_sites_down": down_sites, "px_backends_down": down_backends}
 
+    if watch and "requests" in snap["counters"]:
+        busiest = max(view, key=lambda v: v["px_requests"] or 0, default=None)
+        failed = metrics.get("px_error_pct")
+        if failed is None and grown.get("requests"):  # an older Zoraxy counts failures only
+            failed = min(100.0, grown.get("failed", 0) / grown["requests"] * 100)
+        hit = attack.judge(state.get("attack"), {
+            "rps": metrics.get("px_requests"), "err_pct": failed, "enough": grown.get("requests", 0) >= logic.MIN_REQUESTS,
+            "latency": metrics.get("px_latency_ms"), "open": snap["open"], "down": down_sites, "ips": watch["ips"],
+            "site": busiest["name"] if busiest and (busiest["px_requests"] or 0) >= (metrics.get("px_requests") or 0) / 2 > 0
+            else None}, watch["base"], watch["cfg"], now, watch["bans"])
+        state["attack"] = hit["state"]
+        if watch["ips"] is not None:
+            metrics["px_visitors"] = len(watch["ips"])
+        checks.append(CheckResult(*ATTACK, state=hit["level"], output=hit["output"], value=metrics.get("px_requests"), unit="/s"))
+    else:
+        state.pop("attack", None)
+
     if "s5" in grown:
         enough = grown.get("requests", 0) >= logic.MIN_REQUESTS
         checks.append(CheckResult(
@@ -103,11 +134,11 @@ def evaluate(kind: str, state: dict | None, res: dict, now: float) -> dict[str, 
             "site_metrics": site_metrics, "message": "", "checks": checks}
 
 
-async def record(session, src: ProxySource, device: Device, res: dict, now: datetime) -> list:
+async def record(session, src: ProxySource, device: Device, res: dict, now: datetime, watch: dict | None = None) -> list:
     """Store one read: metrics, site components, services, source state. Returns alert events."""
     from netsync.poller.pipeline import store_results
 
-    ev = evaluate(src.kind, src.state, res, now.timestamp())
+    ev = evaluate(src.kind, src.state, res, now.timestamp(), watch)
     comps = list(await session.scalars(select(Component).where(Component.device_id == device.id)))
     metrics = [MetricSample(k, float(v)) for k, v in ev["metrics"].items()]
     if res.get("ms") is not None:
@@ -132,7 +163,7 @@ async def record(session, src: ProxySource, device: Device, res: dict, now: date
         # a site that was removed, renamed, turned off or is no longer checked must not stay a problem
         names = {c.name for c in ev["checks"]}
         for svc in await session.scalars(select(Service).where(Service.device_id == device.id)):
-            if svc.name not in names and svc.check in ("proxy_site", "proxy_cert"):
+            if svc.name not in names and svc.check in ("proxy_site", "proxy_cert", "proxy_attack"):
                 await session.delete(svc)
         await session.flush()
     events = await store_results(session, device, metrics, ev["checks"], now, components=comps)
@@ -163,6 +194,47 @@ async def reverse_names(ips: list[str]) -> dict[str, str | None]:
     return {ip: _names[ip][0] for ip in ips if ip in _names}
 
 
+_BASE_QUERY = text(
+    "SELECT name, percentile_cont(0.95) WITHIN GROUP (ORDER BY value), extract(epoch FROM max(time) - min(time)) / 3600 "
+    "FROM metrics WHERE device_id = :dev AND component_id = 0 AND time >= :since "
+    "AND name IN ('px_requests', 'px_visitors', 'px_latency_ms', 'px_open') GROUP BY name")
+_BANS_QUERY = text("SELECT sum(value) FROM metrics WHERE device_id = ANY(:devs) AND component_id = 0 AND name = 'cs_new' "
+                   "AND time >= :since")
+
+
+async def watch_for(session, src: ProxySource, res: dict, cfg: dict, now: datetime) -> dict | None:
+    """What attack detection compares this read with: the proxy's normal week, its visitors and CrowdSec's new bans."""
+    if not cfg.get("attack_detection", True):
+        return None
+    hit = _bases.get(src.device_id)
+    if hit is None or time.monotonic() - hit[1] > BASE_TTL_S:
+        rows = (await session.execute(_BASE_QUERY, {"dev": src.device_id, "since": now - timedelta(days=7)})).all()
+        p95 = {name: (float(v), float(h)) for name, v, h in rows}
+        base = {"hours": p95.get("px_requests", (0, 0))[1],
+                **{k: p95[m][0] if m in p95 else None for k, m in (
+                    ("rps", "px_requests"), ("visitors", "px_visitors"), ("latency", "px_latency_ms"), ("open", "px_open"))}}
+        hit = _bases[src.device_id] = (base, time.monotonic())
+    ips = None
+    summary = logic.as_dict(logic.as_dict(res.get("raw")).get("summary")) if res.get("ok") else {}
+    if "RequestClientIp" in summary:
+        counts = {str(k): logic.num(v) for k, v in logic.as_dict(summary["RequestClientIp"]).items() if k}
+        before = _visitors.get(src.id)
+        if before and now.timestamp() - before[0] <= 900:  # "Read now" runs in another process, with its own memory
+            ips = attack.ip_rates(before[1], counts, now.timestamp() - before[0])
+        _visitors[src.id] = (now.timestamp(), counts)
+    devices = list(await session.scalars(select(CrowdSecSource.device_id).where(CrowdSecSource.enabled.is_(True))))
+    bans = await session.scalar(_BANS_QUERY, {"devs": devices, "since": now - timedelta(minutes=15)}) if devices else 0
+    return {"cfg": cfg, "base": hit[0], "ips": ips, "bans": int(bans or 0)}
+
+
+def is_due(src: ProxySource, every_s: int, now: datetime) -> bool:
+    if src.last_run is None:
+        return True
+    if ((src.state or {}).get("attack") or {}).get("episode") and (src.last_ms or 0) < ATTACK_MAX_MS:
+        every_s = min(every_s, ATTACK_READ_S)
+    return now - src.last_run >= timedelta(seconds=every_s)
+
+
 async def poll_source(source_id: int, cfg: dict) -> dict | None:
     """Read one proxy now (no DB connection held during the requests) and store the result."""
     from netsync.alerting import dispatch
@@ -185,7 +257,8 @@ async def poll_source(source_id: int, cfg: dict) -> dict | None:
         device = await s.get(Device, src.device_id) if src else None
         if not src or not device:
             return None
-        events = await record(s, src, device, res, datetime.now(UTC))
+        now = datetime.now(UTC)
+        events = await record(s, src, device, res, now, await watch_for(s, src, res, cfg, now))
         message = src.last_error or ""
         await s.commit()
     await dispatch(events)
@@ -204,11 +277,11 @@ class ProxyService(BackgroundService):
             try:
                 enabled, cfg = await cached_settings(plugin)
                 if enabled:
-                    every = timedelta(seconds=int(cfg.get("interval_s") or 120))
+                    every = int(cfg.get("interval_s") or 120)
                     now = datetime.now(UTC)
                     async with SessionLocal() as s:
                         due = [src.id for src in await s.scalars(select(ProxySource).where(ProxySource.enabled.is_(True)))
-                               if src.last_run is None or now - src.last_run >= every]
+                               if is_due(src, every, now)]
                     for sid in due:
                         try:
                             await poll_source(sid, cfg)

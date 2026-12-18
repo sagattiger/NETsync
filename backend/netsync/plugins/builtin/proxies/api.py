@@ -96,6 +96,20 @@ def view_for(view: dict, role: Role) -> dict:
         {**s, "backends": [{**b, "target": None} for b in s["backends"]]} for s in view.get("sites", [])]}
 
 
+def attack_for(state: dict | None, role: Role, origins: dict | None) -> dict | None:
+    """Attack detection for the page. Who sends a flood is for operators and admins, like the top origins."""
+    if not state:
+        return None
+    ep = state.get("episode")
+    if ep:
+        known = {r["ip"]: r for r in (origins or {}).get("ips") or []}
+        ips = [{"ip": ip, "rps": r, "country": known.get(ip, {}).get("country"), "name": known.get(ip, {}).get("name"),
+                "public": logic.is_public(ip)} for ip, r in ep["ips"].items()]
+        ep = {**ep, "ips": ips if role in (Role.ADMIN, Role.OPERATOR) else [], "level": State(ep["level"]).name}
+    return {**{k: state.get(k) for k in ("limit", "normal", "learned", "hours", "visitors")}, "episode": ep,
+            "recent": [{**r, "level": State(r["level"]).name} for r in state.get("recent") or []]}
+
+
 def source_out(src: ProxySource, user, services: list[Service], host: dict | None) -> dict:
     role = Role(user.role)
     secrets = decrypt(src.secrets_enc) if role == Role.ADMIN else {}
@@ -107,6 +121,7 @@ def source_out(src: ProxySource, user, services: list[Service], host: dict | Non
            if role == Role.ADMIN else {}),
         "last_run": src.last_run, "last_ok": src.last_ok, "last_ms": src.last_ms, "last_error": src.last_error,
         "view": view_for((src.state or {}).get("view") or {}, role) or None,
+        "attack": attack_for((src.state or {}).get("attack"), role, ((src.state or {}).get("view") or {}).get("origins")),
         "services": [{"id": s.id, "name": s.name, "check": s.check, "state": State(s.state).name,
                       "output": s.output if role != Role.VIEWER or s.check not in ("proxy_site", "proxy_config") else None}
                      for s in services],

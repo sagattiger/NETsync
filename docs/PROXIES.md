@@ -44,9 +44,37 @@ NETsync shows *not checked* instead of claiming it is up. HTTP services are read
 | Server errors | share of 5xx answers since the last read: WARN 10 %, CRIT 30 %, from 20 requests on |
 | Certificates | days until the next one expires: WARN 14, CRIT 3. Expired for over 30 days counts as not in use |
 | Configuration | WARN when Traefik refuses a router or service |
+| Attack detection | WARN during an unusual flood of requests, CRIT when it is distributed, very large or does harm |
 
 Change the limits in **Threshold rules** (checks `proxy_errors`, `proxy_cert`). Notification rules have the type
-*Reverse proxies*.
+*Reverse proxies*; attacks have their own type, *Attacks (floods, DDoS)*.
+
+## Attack detection
+
+NETsync learns how many requests each proxy normally serves (the 95th percentile of the last 7 days) and raises a
+problem when a read shows far more: by default over 8 times that peak and at least 20 requests per second. A single read
+is enough, because it already covers one or two minutes. A new proxy needs 24 hours to learn; until then only a flood
+over 60 requests per second counts.
+
+It is a warning first, and critical when one of these is true:
+
+- the requests come from far more addresses than normal, none of them sending half of it (a possible DDoS attack)
+- it is 5 times over the limit
+- it does harm: 20 % of the requests fail, answers get slow, sites go down, or the proxy stops answering
+
+During an attack the proxy is read every 30 seconds. The Proxies page shows what kind of flood it is, the site that gets
+most of it and the busiest addresses, and alerts add how many addresses CrowdSec banned in the last 15 minutes. It ends
+after 5 calm minutes. The last 20 attacks stay listed on the proxy's card.
+
+Change the limits, or turn it off, in **Proxies → Settings**. Raise them before a load test or a product launch: a
+sudden success looks like a flood.
+
+What it can't do:
+
+- **Stop an attack.** It tells you; blocking is the work of CrowdSec, your firewall or your provider.
+- **See a flood that fills the internet line.** Those packets never reach the proxy. Watch the traffic of the WAN port.
+- **Count addresses on Traefik**, which has no per-visitor numbers: there a flood is critical by its size or harm. Traefik
+  needs `metrics: prometheus: {}`, otherwise there is nothing to judge.
 
 ## TCP retransmissions
 
@@ -65,5 +93,6 @@ marked. Traefik's API has no per-visitor numbers, so Traefik proxies don't have 
 ## Privacy
 
 Zoraxy's statistics include visitors' IP addresses, the URLs they opened and their browsers. NETsync keeps only
-totals and today's 20 busiest addresses, and never stores or shows URLs or browsers. Visitor and backend addresses are
+totals and today's 20 busiest addresses, and never stores or shows URLs or browsers. During an attack it also keeps the 10
+busiest addresses of that attack, until it is over; alerts never contain visitors' addresses. Visitor and backend addresses are
 for operators and admins (viewers see countries only), the proxy's own address for admins. Customer accounts don't see the page.

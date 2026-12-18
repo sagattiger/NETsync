@@ -204,6 +204,7 @@ PRESETS: tuple[Preset, ...] = (
     Preset("proxy_error_pct", "Server errors (5xx)", "Reverse proxy", None, "pct", _s(("px_error_pct", "5xx"))),
     Preset("proxy_latency", "Backend response time", "Reverse proxy", None, "ms", _s(("px_latency_ms", "average")),
            area=False),
+    Preset("proxy_visitors", "Active visitor addresses", "Reverse proxy", None, "count", _s(("px_visitors", "addresses"))),
     Preset("proxy_open", "Open connections", "Reverse proxy", None, "count", _s(("px_open", "open"))),
     Preset("proxy_down", "Sites and backends down", "Reverse proxy", None, "count",
            _s(("px_sites_down", "sites down"), ("px_backends_down", "backends down")), area=False),

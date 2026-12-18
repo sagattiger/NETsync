@@ -10,8 +10,15 @@ SETTINGS = [
     {"key": "interval_s", "label": "Read every (seconds)", "type": "number", "min": 60, "max": 3600,
      "help": "How often each proxy is asked for its status."},
     {"key": "timeout_s", "label": "Timeout (seconds)", "type": "number", "min": 3, "max": 30},
+    {"key": "attack_detection", "label": "Detect attacks", "type": "bool",
+     "help": "Raise a problem when a proxy gets far more requests than it normally does. Needs request numbers: "
+             "for Traefik, turn its Prometheus metrics on."},
+    {"key": "attack_factor", "label": "Attack from this many times the normal peak", "type": "number", "min": 2, "max": 100,
+     "help": "The normal peak is learned from the last 7 days."},
+    {"key": "attack_min_rps", "label": "But never below (requests per second)", "type": "number", "min": 1, "max": 100000,
+     "help": "Keeps a quiet proxy from raising an alarm for a few visitors. Raise it before a load test or a launch."},
 ]
-DEFAULTS = {"interval_s": 120, "timeout_s": 10}
+DEFAULTS = {"interval_s": 120, "timeout_s": 10, "attack_detection": True, "attack_factor": 8, "attack_min_rps": 20}
 
 
 def _router():

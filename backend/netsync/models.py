@@ -739,7 +739,7 @@ class ProxySource(Base):
     last_ok: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(String(200))
     last_ms: Mapped[float | None] = mapped_column(Float)
-    # the previous counters and the latest numbers, with today's busiest visitor addresses (Zoraxy); never URLs
+    # the previous counters, the latest numbers and attacks, with the busiest visitor addresses (Zoraxy); never URLs
     state: Mapped[dict] = mapped_column(JSON, default=dict)
 
 

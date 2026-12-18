@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, Device, fmtAgo, prefs } from "../api";
+import { api, Device, fmtAgo, fmtDateTime, prefs } from "../api";
 import { Page, PageHeader } from "../components/Layout";
 import { Card, Empty, hideMd, hideSm, Modal, Segmented, StateBadge, StateDot, Tile } from "../components/ui";
 import PluginSettingsModal from "../components/PluginSettingsModal";
@@ -19,12 +19,19 @@ interface Site {
 }
 interface Origin { ip: string; requests: number; bot: boolean; public: boolean; country: string | null; name: string | null }
 interface Origins { addresses: number; requests: number; ips: Origin[]; countries: { code: string | null; requests: number }[] }
+interface Attack {
+  limit: number | null; normal: number | null; learned: boolean; hours: number; visitors: number | null;
+  episode: { since: number; level: string; kind: string; rps: number; peak: number; visitors: number; site: string | null; text: string;
+    ips: { ip: string; rps: number; country: string | null; name: string | null; public: boolean }[] } | null;
+  recent: { since: number; end: number; peak: number; level: string; kind: string; site: string | null; visitors: number }[];
+}
 interface Source {
   id: number; kind: Kind; name: string; enabled: boolean; device_id: number; host_device: { id: number; hostname: string } | null;
   url?: string; metrics_url?: string | null; verify_tls?: boolean; username?: string; has_password?: boolean;
   last_run: string | null; last_ok: string | null; last_ms: number | null; last_error: string | null;
   view: { version: string | null; sites: Site[]; notes: string[]; certs: { name: string; days: number }[];
     config_errors: string[]; now: Record<string, number>; origins?: Origins | null } | null;
+  attack: Attack | null;
   services: { id: number; name: string; check: string; state: string; output: string | null }[];
 }
 
@@ -32,7 +39,7 @@ const STATE_NUM: Record<string, number> = { OK: 0, WARN: 1, CRIT: 2, UNKNOWN: 3 
 const SITE_STATE = { up: 0, part: 1, down: 2 } as const;
 const LABEL: Record<Kind, string> = { zoraxy: "Zoraxy", traefik: "Traefik" };
 const MASK = "********";
-const CHARTS = ["proxy_codes", "proxy_requests", "proxy_error_pct", "proxy_latency", "proxy_open", "proxy_down"];
+const CHARTS = ["proxy_codes", "proxy_requests", "proxy_error_pct", "proxy_latency", "proxy_visitors", "proxy_open", "proxy_down"];
 const TCP_CHARTS = ["tcp_rtx_types", "tcp_half_open"];
 
 const rate = (v: number | null | undefined) => (v == null ? "–" : v >= 10 ? `${v.toFixed(0)}/s` : `${v.toFixed(2)}/s`);
@@ -228,6 +235,71 @@ function OriginsCard({ o }: { o: Origins }) {
   );
 }
 
+const ATTACK_KIND: Record<string, string> = {
+  distributed: "Possible DDoS attack", single: "Flood from one address", flood: "Flood of requests", connections: "Flood of open connections",
+};
+const iso = (ts: number) => new Date(ts * 1000).toISOString();
+
+/** A running attack: what it is, since when and who sends it (addresses for operators and admins). */
+function AttackBanner({ a, output }: { a: Attack; output: string | null }) {
+  const e = a.episode;
+  if (!e) return null;
+  const crit = e.level === "CRIT";
+  return (
+    <div role="alert" className={`border rounded-lg p-4 space-y-3 ${crit ? "border-crit/40 bg-crit/10" : "border-warn/40 bg-warn/10"}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <StateBadge state={STATE_NUM[e.level]} small />
+        <span className={`font-semibold ${crit ? "text-crit" : "text-warn"}`}>{ATTACK_KIND[e.kind] ?? "Attack"}</span>
+        <span className="text-xs text-muted">since {fmtDateTime(iso(e.since))} · peak {rate(e.peak)}</span>
+      </div>
+      <div className="text-sm text-fg2">{output ?? e.text}</div>
+      {e.ips.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="tbl">
+            <thead><tr><th>Busiest addresses</th><th className={hideSm}>Name</th><th>Country</th><th className="text-right">Peak requests</th></tr></thead>
+            <tbody>
+              {e.ips.map((r) => (
+                <tr key={r.ip}>
+                  <td className="font-mono break-all">{r.ip}{!r.public && <span className="ml-2 text-xxs px-1.5 py-0.5 rounded-pill bg-chip text-muted">local</span>}</td>
+                  <td className={`text-xs text-fg2 break-all ${hideSm}`}>{r.name ?? "–"}</td>
+                  <td className="text-xs whitespace-nowrap">{r.country ? countryName(r.country) : "–"}</td>
+                  <td className="text-right tabular-nums">{rate(r.rps)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What attack detection is doing while nothing happens, and the attacks it saw before. */
+function AttackStatus({ s }: { s: Source }) {
+  const a = s.attack;
+  if (!s.view) return null;
+  if (!a) return s.view.now.px_requests == null && s.kind === "traefik"
+    ? <div className="text-xs text-muted">Attack detection: not possible without request numbers. Turn on Prometheus metrics in Traefik.</div> : null;
+  const minutes = (r: { since: number; end: number }) => Math.max(1, Math.round((r.end - r.since) / 60));
+  return (
+    <div className="text-xs text-muted space-y-1">
+      {!a.episode && <div>Attack detection: {a.learned ? `on. Normally up to ${rate(a.normal)}, an attack from ${rate(a.limit)}.`
+        : `learning what is normal (${Math.min(a.hours, 24)} of 24 hours). Until then only a flood over ${rate(a.limit)} counts.`}</div>}
+      {a.recent.length > 0 && (
+        <details>
+          <summary className="cursor-pointer">Earlier attacks ({a.recent.length})</summary>
+          <ul className="mt-1 space-y-0.5">
+            {a.recent.map((r) => (
+              <li key={r.since}><span className={r.level === "CRIT" ? "text-crit" : "text-warn"}>{ATTACK_KIND[r.kind] ?? r.kind}</span>,
+                {" "}{fmtDateTime(iso(r.since))}, {minutes(r)} min, peak {rate(r.peak)}{r.visitors ? `, ${r.visitors.toLocaleString()} addresses` : ""}{r.site ? `, mostly ${r.site}` : ""}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
 function HostTcp({ host, range }: { host: { id: number; hostname: string }; range: string }) {
   const { byId } = usePresets();
   const names = useMetricNames(host.id);
@@ -290,6 +362,7 @@ function SourceSection({ s, admin, range, onEdit, first, last }: { s: Source; ad
             {s.last_error && <span className="text-crit">{s.last_error}</span>}
             <Link className="link" to={`/devices/${s.device_id}`}>services &amp; graphs</Link>
           </div>
+          {s.enabled && s.attack && <AttackBanner a={s.attack} output={s.services.find((x) => x.check === "proxy_attack")?.output ?? null} />}
           {v && (
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
               <Tile label="Requests" value={rate(now.px_requests)} />
@@ -299,6 +372,7 @@ function SourceSection({ s, admin, range, onEdit, first, last }: { s: Source; ad
               <Tile label="Next certificate" value={cert ? `${cert.days} days` : "–"} hint={cert?.name} tone={cert && cert.days <= 14 ? 1 : undefined} />
             </div>
           )}
+          {s.enabled && <AttackStatus s={s} />}
           {v?.notes.map((n) => <div key={n} className="text-xs text-muted">{n}</div>)}
           {v?.config_errors.map((e) => <div key={e} className="text-xs text-warn break-all">{e}</div>)}
         </div>
