@@ -14,6 +14,21 @@ def _router():
     return router
 
 
+async def _rediscover(session, config) -> str | None:
+    """Discovery was turned on: read the neighbour tables now instead of at the next regular discovery."""
+    if not config.get("auto_discovery"):
+        return None
+    from sqlalchemy import select
+
+    from netsync.models import Device, monitored, real_device
+    from netsync.poller.worker import enqueue_job
+
+    ids = list(await session.scalars(select(Device.id).where(real_device(), monitored())))
+    for i in ids:
+        await enqueue_job(i, "discover")
+    return f"Rediscovering {len(ids)} devices"
+
+
 plugin = Plugin(
     name="topology",
     label="Topology",
@@ -21,6 +36,14 @@ plugin = Plugin(
     description="Network diagram built from LLDP, CDP, MikroTik neighbours, MAC address and ARP tables and subnets, "
                 "with live traffic and alerts; admins can edit it",
     modules=[NeighborsModule()],
+    settings=[
+        {"key": "auto_discovery", "label": "Discover devices and links", "type": "bool",
+         "help": "Put every monitored device on the diagram and find the links between them (LLDP, CDP, MikroTik "
+                 "neighbours, MAC and ARP tables, subnets). Off: the diagram holds the devices an admin adds. The "
+                 "guests of a Proxmox host are always found."},
+    ],
+    defaults={"auto_discovery": False},
+    hooks={"settings_saved": [_rediscover]},
     router=_router(),
     builtin=True,
 )

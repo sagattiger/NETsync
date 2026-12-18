@@ -171,6 +171,17 @@ def local_port(ports: list, number: str, label: str | None) -> str:
     return number
 
 
+async def discovery_on() -> bool:
+    """The "Discover devices and links" setting, read fresh: a rediscovery runs right after it is turned on."""
+    from netsync.db import SessionLocal
+    from netsync.plugins.builtin.topology import plugin
+    from netsync.plugins.settings import get_settings
+
+    async with SessionLocal() as s:
+        _, cfg = await get_settings(s, plugin)
+    return bool(cfg.get("auto_discovery"))
+
+
 class NeighborsModule(Module):
     name = "neighbors"
     kinds = (KIND,)
@@ -191,6 +202,8 @@ class NeighborsModule(Module):
             return {}
 
     async def discover(self, ctx: DeviceContext) -> list[ComponentSpec]:
+        if not await discovery_on():
+            return []
         ports = ctx.components("port")
         lldp = parse_lldp(await self._try(ctx, "lldp", LLDP_REM_COLS), await self._walk(ctx, LLDP_MAN_ADDR),
                           await self._try(ctx, "lldp ports", LLDP_LOC_PORT))

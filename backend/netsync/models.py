@@ -897,5 +897,20 @@ class TopoLink(Base):
     source: Mapped[str] = mapped_column(String(16), default="manual")
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)
     label: Mapped[str | None] = mapped_column(String(64))
+    # how the cable looks; empty = worked out from the ports. A row with source "auto" that isn't hidden only holds these
+    media: Mapped[str | None] = mapped_column(String(12))  # copper | fiber | dac | wireless
+    shape: Mapped[str | None] = mapped_column(String(12))  # straight | curved | step
+    speed: Mapped[int | None] = mapped_column(BigInteger)  # bit/s of one cable
+    members: Mapped[int | None] = mapped_column(Integer)  # cables in the bond
     created_by: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = utcnow_col()
+
+
+class TopoMeta(Base):
+    """What admins wrote on a topology node, the same in every view: apps it runs, and interface addresses."""
+
+    __tablename__ = "topo_meta"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)  # the node's key, e.g. "dev:12"
+    apps: Mapped[list] = mapped_column(JSON, default=list)  # [{name, logo}]
+    ifaces: Mapped[list] = mapped_column(JSON, default=list)  # [{port, name, vlan, ip, note}]

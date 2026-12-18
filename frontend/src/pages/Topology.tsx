@@ -3,41 +3,62 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Background, BackgroundVariant, ConnectionMode, Controls, MiniMap, Panel, ReactFlow, ReactFlowProvider,
-  useEdgesState, useNodesInitialized, useNodesState, useReactFlow, type Connection, type Edge, type FinalConnectionState, type Node,
+  useEdgesState, useNodesInitialized, useNodesState, useReactFlow, useStore, type Connection, type Edge, type FinalConnectionState, type Node,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import dagre from "@dagrejs/dagre";
-import { api, fmtBps } from "../api";
-import { Modal } from "../components/ui";
+import { api } from "../api";
 import { useMe } from "./probes/shared";
-import { DeviceNode, LinkEdge } from "./topology/parts";
-import { C, ICON_LABEL, SOURCE_LABEL, STATE_COLOR, type TLink, type TNode, type TView } from "./topology/shared";
+import { AddDevicesModal, AddNodeModal, Details, LinkModal, LinkPanel, nodeName } from "./topology/panels";
+import { Cable, DeviceNode, LinkEdge } from "./topology/parts";
+import {
+  C, GRID, MEDIA_LABEL, NODE_W, SPEEDS, STATE_COLOR, snap, type Media, type TLink, type TNode, type TView,
+} from "./topology/shared";
 
 const nodeTypes = { dev: DeviceNode };
 const edgeTypes = { link: LinkEdge };
 const LAYERS = ["physical", "logical", "virtual"] as const;
 type Layer = (typeof LAYERS)[number];
-const STATE_NAME = ["OK", "Warning", "Critical", "Unknown"];
 // room for the toolbar on top and the legend below
-const FIT = { padding: { top: "100px", bottom: "60px", left: "40px", right: "40px" } as const, duration: 300 };
+const FIT = { padding: { top: "110px", bottom: "80px", left: "40px", right: "40px" } as const, duration: 300 };
 
 /** Positions for nodes that have none: a top-down tree from dagre. */
 function layout(nodes: TNode[], links: TLink[], all: boolean): Record<string, { x: number; y: number }> {
   const g = new dagre.graphlib.Graph();
-  g.setGraph({ rankdir: "TB", nodesep: 40, ranksep: 110, marginx: 20, marginy: 20 });
+  g.setGraph({ rankdir: "TB", nodesep: 48, ranksep: 128, marginx: 20, marginy: 20 });
   g.setDefaultEdgeLabel(() => ({}));
-  nodes.forEach((n) => g.setNode(n.key, { width: 150, height: 110 }));
+  nodes.forEach((n) => g.setNode(n.key, { width: NODE_W, height: 112 }));
   links.forEach((l) => g.hasNode(l.a) && g.hasNode(l.b) && g.setEdge(l.a, l.b));
   dagre.layout(g);
   const out: Record<string, { x: number; y: number }> = {};
   const placed = nodes.filter((n) => n.x != null);
   const maxX = placed.length ? Math.max(...placed.map((n) => n.x!)) + 260 : 0;
   for (const n of nodes) {
-    if (!all && n.x != null && n.y != null) { out[n.key] = { x: n.x, y: n.y }; continue; }
+    if (!all && n.x != null && n.y != null) { out[n.key] = { x: snap(n.x), y: snap(n.y) }; continue; }
     const p = g.node(n.key);
-    out[n.key] = { x: p.x - 75 + (all ? 0 : maxX), y: p.y - 55 };
+    out[n.key] = { x: snap(p.x - NODE_W / 2 + (all ? 0 : maxX)), y: snap(p.y - 56) };
   }
   return out;
+}
+
+/** Place among the links between the same two nodes, so separate cables run side by side: 0, or -0.5 and 0.5… */
+function lanes(links: TLink[]): Record<string, number> {
+  const groups: Record<string, TLink[]> = {};
+  links.forEach((l) => (groups[[l.a, l.b].sort().join("|")] ??= []).push(l));
+  const out: Record<string, number> = {};
+  Object.values(groups).forEach((g) => g.forEach((l, i) => { out[l.key] = (i - (g.length - 1) / 2) * (l.a < l.b ? 1 : -1); }));
+  return out;
+}
+
+/** 16 px cells with a stronger line every 5; the small cells go away when zoomed far out. */
+function Grid() {
+  const far = useStore((st) => st.transform[2] < 0.4);
+  return (
+    <>
+      {!far && <Background id="minor" bgColor="transparent" variant={BackgroundVariant.Lines} gap={GRID} color={C.grid} />}
+      <Background id="major" bgColor="transparent" variant={BackgroundVariant.Lines} gap={GRID * 5} color="rgba(148,163,184,0.17)" />
+    </>
+  );
 }
 
 function Topology() {
@@ -54,7 +75,11 @@ function Topology() {
   const [layers, setLayers] = useState<Record<Layer, boolean>>({ physical: true, logical: true, virtual: true });
   const [search, setSearch] = useState("");
   const [labels, setLabels] = useState(true);
+  const [ports, setPorts] = useState(() => localStorage.getItem("netsync_topo_ports") !== "0");
+  const [legend, setLegend] = useState(() => window.innerWidth >= 1400);
   const [picked, setPicked] = useState<string | null>(null);
+  const [pickedLink, setPickedLink] = useState<string | null>(null);
+  const [addDevices, setAddDevices] = useState(false);
   const [linkDraft, setLinkDraft] = useState<{ a: string; b: string } | null>(null);
   const [addNode, setAddNode] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +91,7 @@ function Topology() {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const fitted = useRef<string | null>(null);
-  useEffect(() => { setNodes([]); setEdges([]); fitted.current = null; setPicked(null); }, [view, setNodes, setEdges]);
+  useEffect(() => { setNodes([]); setEdges([]); fitted.current = null; setPicked(null); setPickedLink(null); }, [view, setNodes, setEdges]);
 
   const host = view.startsWith("host:") ? data?.nodes.find((n) => n.device_id === Number(view.slice(5))) : null;
   const { data: siteList } = useQuery({ queryKey: ["sites"], queryFn: () => api<{ id: number; name: string }[]>("/sites"), enabled: siteId != null });
@@ -80,7 +105,7 @@ function Topology() {
     return { inside, near };
   }, [data, siteId]);
   const q = search.trim().toLowerCase();
-  const hits = useMemo(() => new Set((data?.nodes ?? []).filter((n) => q && [n.hostname, n.label, n.ip, n.cidr]
+  const hits = useMemo(() => new Set((data?.nodes ?? []).filter((n) => q && [n.hostname, n.label, n.ip, n.cidr, ...(n.apps ?? []).map((a) => a.name), ...(n.ifaces ?? []).map((x) => x.ip)]
     .some((v) => (v ?? "").toLowerCase().includes(q))).map((n) => n.key)), [data, q]);
 
   // data -> React Flow nodes/edges, keeping positions the user just dragged to
@@ -91,24 +116,31 @@ function Topology() {
       const known = Object.fromEntries(cur.map((n) => [n.id, n.position]));
       const fresh = data.nodes.map((n) => (known[n.key] ? { ...n, x: known[n.key].x, y: known[n.key].y } : n));
       const pos = layout(fresh, data.links, false);
+      // keep the selection and the measured sizes: without them React Flow measures everything again
+      const old = Object.fromEntries(cur.map((n) => [n.id, n]));
       return fresh.map((n) => ({
-        id: n.key, type: "dev", position: pos[n.key], draggable: edit, hidden: !!shown && !shown.near.has(n.key),
+        id: n.key, selected: old[n.key]?.selected ?? false, measured: old[n.key]?.measured,
+        type: "dev", position: pos[n.key], draggable: edit, hidden: !!shown && !shown.near.has(n.key),
         data: { ...n, edit, dim: (!!q && !hits.has(n.key)) || (!!shown && !shown.inside.has(n.key)), hit: hits.has(n.key) } as unknown as Record<string, unknown>,
       }));
     });
-    setEdges(data.links.filter((l) => layers[l.layer]).map((l) => ({
-      id: l.key, source: l.a, target: l.b, type: "link", sourceHandle: "c", targetHandle: "c", deletable: edit,
-      hidden: !!shown && !(shown.inside.has(l.a) || shown.inside.has(l.b)),
-      data: { ...l, dim: !!q && !(hits.has(l.a) || hits.has(l.b)), showLabel: labels } as unknown as Record<string, unknown>,
-    })));
-  }, [data, view, edit, layers, q, hits, labels, shown, setNodes, setEdges]);
+    const visible = data.links.filter((l) => layers[l.layer]), lane = lanes(visible);
+    setEdges((cur) => {
+      const chosen = new Set(cur.filter((e) => e.selected).map((e) => e.id));
+      return visible.map((l) => ({
+        id: l.key, selected: chosen.has(l.key), source: l.a, target: l.b, type: "link", sourceHandle: "c", targetHandle: "c",
+        deletable: edit, hidden: !!shown && !(shown.inside.has(l.a) || shown.inside.has(l.b)),
+        data: { ...l, dim: !!q && !(hits.has(l.a) || hits.has(l.b)), showLabel: labels, showPorts: ports, lane: lane[l.key] ?? 0 } as unknown as Record<string, unknown>,
+      }));
+    });
+  }, [data, view, edit, layers, q, hits, labels, ports, shown, setNodes, setEdges]);
 
   const measured = useNodesInitialized();
   useEffect(() => {
     const fitKey = `${view}|${siteId ?? ""}`;
     if (measured && nodes.length && fitted.current !== fitKey) {
       fitted.current = fitKey;
-      setTimeout(() => rf.fitView(FIT), 80);  // after hidden nodes (another site) are out of the measure
+      setTimeout(() => rf.fitView({ ...FIT, duration: 0 }), 80);  // after hidden nodes (another site) are out of the measure
     }
   }, [measured, nodes, view, siteId, rf]);
 
@@ -122,6 +154,8 @@ function Topology() {
   const saveLayout = (list: Node[]) => call(() => api("/plugins/topology/layout", {
     method: "PUT", body: { view, positions: list.map((n) => ({ key: n.id, x: n.position.x, y: n.position.y })) },
   }));
+  const remove = (what: "nodes" | "links", key: string) =>
+    call(() => api(`/plugins/topology/${what}?view=${encodeURIComponent(view)}&key=${encodeURIComponent(key)}`, { method: "DELETE" }));
   const autoLayout = () => {
     if (!data) return;
     const cur = data.nodes.filter((n) => nodes.some((x) => x.id === n.key));
@@ -149,12 +183,36 @@ function Topology() {
     if (to && to !== st.fromNode.id) setLinkDraft({ a: st.fromNode.id, b: to });
   }, []);
 
+  // the Delete key and every delete button end here
+  const permanent = (key: string) => key.startsWith("custom:") || !!data?.links.find((l) => l.key === key)?.manual;
+  const beforeDelete = async ({ nodes: ns, edges: es }: { nodes: Node[]; edges: Edge[] }) => {
+    if (!edit) return false;
+    const links = ns.length ? [] : es; // a removed device's links come back with it, so they aren't deleted
+    const gone = [...ns, ...links].filter((x) => permanent(x.id)).length;
+    if (gone && !confirm(gone === 1 ? "Delete this for good? It was added by hand, so Restore can't bring it back." : `Delete ${gone} items added by hand for good?`)) return false;
+    return { nodes: ns, edges: links };
+  };
+  const pickNode = (key: string | null) => { setPicked(key); setPickedLink(null); };
+  const pickLink = (key: string) => {
+    setPickedLink(key); setPicked(null);
+    setNodes((ns) => ns.map((n) => ({ ...n, selected: false })));
+    setEdges((es) => es.map((e) => ({ ...e, selected: e.id === key })));
+  };
+  const setDiscovery = (on: boolean) => confirm(on
+    ? "Turn discovery on? Every monitored device is added to the diagram, with the links found between them."
+    : "Turn discovery off? Only the devices you added or moved stay on the diagram, with the links you drew.")
+    && call(() => api("/plugins/topology/discovery", { method: "PUT", body: { on } }));
+  const centre = () => {
+    const r = wrap.current!.getBoundingClientRect();
+    const p = rf.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    return { x: snap(p.x - NODE_W / 2), y: snap(p.y - 32) };
+  };
+  const someSelected = nodes.some((n) => n.selected) || edges.some((e) => e.selected);
+
+  const activeLink = data?.links.find((l) => l.key === pickedLink) ?? null;
   const pickedNode = data?.nodes.find((n) => n.key === picked) ?? null;
   const pickedLinks = data?.links.filter((l) => picked && (l.a === picked || l.b === picked)) ?? [];
-  const nameOf = (key: string) => {
-    const n = data?.nodes.find((x) => x.key === key);
-    return n ? (n.label || n.hostname || n.cidr || key) : key;
-  };
+  const nameOf = (key: string) => nodeName(data?.nodes.find((x) => x.key === key), key);
   const counts = useMemo(() => {
     const devs = (data?.nodes ?? []).filter((n) => n.kind === "device" && (!shown || shown.inside.has(n.key)));
     const links = (data?.links ?? []).filter((l) => !shown || shown.inside.has(l.a) || shown.inside.has(l.b));
@@ -169,22 +227,22 @@ function Topology() {
         onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} colorMode="dark"
         connectionMode={ConnectionMode.Loose} onConnect={edit ? onConnect : undefined} onConnectEnd={edit ? onConnectEnd : undefined} nodesConnectable={edit}
         nodesDraggable={edit} elementsSelectable zoomOnDoubleClick={false} minZoom={0.1} maxZoom={2.5} proOptions={{ hideAttribution: true }}
+        snapToGrid snapGrid={[GRID, GRID]} onBeforeDelete={beforeDelete}
         deleteKeyCode={edit ? ["Delete", "Backspace"] : null}
-        onNodeClick={(_, n) => setPicked(n.id)} onPaneClick={() => setPicked(null)}
+        onNodeClick={(_, n) => pickNode(n.id)} onEdgeClick={(_, e) => { setPickedLink(e.id); setPicked(null); }} onPaneClick={() => pickNode(null)}
         onNodeDoubleClick={(_, n) => openNode(n.data as unknown as TNode)}
         onNodeDragStop={(_, __, moved) => edit && saveLayout(moved)}
-        onNodesDelete={(del) => del.forEach((n) => call(() => api(`/plugins/topology/nodes?view=${encodeURIComponent(view)}&key=${encodeURIComponent(n.id)}`, { method: "DELETE" })))}
-        onEdgesDelete={(del) => del.forEach((e) => call(() => api(`/plugins/topology/links?view=${encodeURIComponent(view)}&key=${encodeURIComponent(e.id)}`, { method: "DELETE" })))}
+        onNodesDelete={(del) => { pickNode(null); del.forEach((n) => remove("nodes", n.id)); }}
+        onEdgesDelete={(del) => { setPickedLink(null); del.forEach((e) => remove("links", e.id)); }}
         style={{ background: C.bg }}
       >
-        <Background variant={BackgroundVariant.Lines} gap={32} color={C.grid} />
-        <Background id="major" variant={BackgroundVariant.Lines} gap={160} color="rgba(148,163,184,0.16)" />
+        <Grid />
         <Controls showInteractive={false} position="bottom-left" style={{ marginBottom: 56 }} />
         <MiniMap pannable zoomable position="bottom-right" maskColor="rgba(7,11,20,0.75)"
           style={{ background: "#0b1220", border: `1px solid ${C.line}` }}
           nodeColor={(n) => { const d = n.data as unknown as TNode; return d.kind === "device" ? STATE_COLOR[d.state ?? 3] : "#38bdf8"; }} />
 
-        <Panel position="top-left">
+        <Panel position="top-left" style={{ maxWidth: "calc(100% - 350px)" }}>
           <div className="flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 backdrop-blur"
             style={{ background: "#0b1220d9", border: `1px solid ${C.line}`, color: C.text }}>
             <button className="text-sm font-semibold hover:underline" onClick={() => setParams({})}>Network</button>
@@ -200,8 +258,9 @@ function Topology() {
                 const first = [...hits][0];
                 if (e.key === "Enter" && first) {
                   const n = nodes.find((x) => x.id === first);
-                  if (n) rf.setCenter(n.position.x + 75, n.position.y + 40, { zoom: 1.3, duration: 400 });
-                  setPicked(first);
+                  if (n) rf.setCenter(n.position.x + NODE_W / 2, n.position.y + 40, { zoom: 1.3, duration: 400 });
+                  pickNode(first);
+                  setNodes((ns) => ns.map((x) => ({ ...x, selected: x.id === first })));
                 }
               }} />
             {LAYERS.map((l) => (
@@ -212,6 +271,9 @@ function Topology() {
             <label className="flex items-center gap-1 text-xs cursor-pointer" style={{ color: labels ? C.text : C.muted }}>
               <input type="checkbox" checked={labels} onChange={() => setLabels(!labels)} />rates
             </label>
+            <label className="flex items-center gap-1 text-xs cursor-pointer" style={{ color: ports ? C.text : C.muted }} title="Port names and IP addresses at both ends of each link">
+              <input type="checkbox" checked={ports} onChange={() => { setPorts(!ports); localStorage.setItem("netsync_topo_ports", ports ? "0" : "1"); }} />ports &amp; IPs
+            </label>
             <span className="w-px h-5 mx-1" style={{ background: C.line }} />
             <ToolButton onClick={autoLayout} title="Arrange automatically">Auto layout</ToolButton>
             <ToolButton onClick={() => rf.fitView(FIT)} title="Fit to screen">Fit</ToolButton>
@@ -221,8 +283,17 @@ function Topology() {
           {edit && (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 text-xs"
               style={{ background: "#0b1220d9", border: `1px solid ${C.cyan}55`, color: C.muted }}>
-              <span>Drag devices to move them (saved at once) · drag from the <span style={{ color: C.cyan }}>●</span> to another device to draw a link · select and press Delete to remove</span>
-              <ToolButton onClick={() => setAddNode(true)}>Add node</ToolButton>
+              {view === "main" && <ToolButton onClick={() => setAddDevices(true)}>Add device</ToolButton>}
+              <ToolButton onClick={() => setAddNode(true)} title="Something NETsync doesn't monitor">Add other node</ToolButton>
+              <button disabled={!someSelected} title="Delete the selected device or link"
+                onClick={() => rf.deleteElements({ nodes: nodes.filter((n) => n.selected), edges: edges.filter((e) => e.selected) })}
+                className="h-8 px-2.5 rounded-md text-xs font-medium disabled:opacity-40"
+                style={{ background: "#3f0d1a", color: "#fecdd3", border: `1px solid ${C.crit}66` }}>Delete selected</button>
+              {view === "main" && data && (
+                <ToolButton active={data.auto} onClick={() => setDiscovery(!data.auto)} title="Find devices and links by themselves">
+                  Discovery: {data.auto ? "on" : "off"}
+                </ToolButton>
+              )}
               {data && (data.hidden.links + data.hidden.nodes) > 0 && (
                 <ToolButton onClick={() => call(() => api(`/plugins/topology/restore?view=${encodeURIComponent(view)}`, { method: "POST" }))}
                   title="Show again the automatic links and devices you deleted">
@@ -231,6 +302,7 @@ function Topology() {
               )}
               <ToolButton onClick={() => confirm("Forget the saved positions of this view?")
                 && call(async () => { await api(`/plugins/topology/layout?view=${encodeURIComponent(view)}`, { method: "DELETE" }); setNodes([]); })}>Reset layout</ToolButton>
+              <span className="basis-full">Drag a device to move it: it snaps to the grid and is saved at once. Drag from the <span style={{ color: C.cyan }}>●</span> to another device to draw a link. Click a device or a link to edit or delete it.</span>
             </div>
           )}
           {error && <div className="mt-2 rounded-lg px-3 py-2 text-xs" style={{ background: "#3f0d1a", color: "#fecdd3" }}>{error}</div>}
@@ -246,27 +318,59 @@ function Topology() {
         </Panel>
 
         <Panel position="bottom-center">
-          <div className="flex items-center gap-3 rounded-full px-3 py-1 text-[11px]" style={{ background: "#0b1220d9", border: `1px solid ${C.line}`, color: C.muted }}>
-            <span>Link use</span>
-            {[["<40%", C.ok], ["40–70%", "#a3e635"], ["70–90%", C.warn], [">90% / down", C.crit]].map(([t, c]) => (
-              <span key={t} className="flex items-center gap-1"><span className="w-4 h-1 rounded" style={{ background: c }} />{t}</span>
-            ))}
-            <span className="flex items-center gap-1"><span className="w-4 border-t border-dashed" style={{ borderColor: "#64748b" }} />logical</span>
-            <span className="flex items-center gap-1"><span className="w-4 border-t border-dotted" style={{ borderColor: C.violet }} />virtual</span>
-          </div>
+          <Legend open={legend} toggle={() => setLegend(!legend)} />
         </Panel>
       </ReactFlow>
 
       {isError && <Overlay>The topology could not be loaded.</Overlay>}
-      {data && data.nodes.length === 0 && <Overlay>No devices yet. Add devices: links appear after their next discovery.</Overlay>}
+      {data && data.nodes.length === 0 && (
+        <Overlay>
+          <div className="text-center space-y-3">
+            <div>{admin && view === "main" ? "The diagram is empty. Add the devices you want on it." : "Nothing on this diagram yet."}</div>
+            {admin && view === "main" && (
+              <div className="flex justify-center gap-2 pointer-events-auto">
+                <ToolButton active onClick={() => { setEdit(true); setAddDevices(true); }}>Add devices</ToolButton>
+                {!data.auto && <ToolButton onClick={() => setDiscovery(true)}>Turn on discovery</ToolButton>}
+              </div>
+            )}
+          </div>
+        </Overlay>
+      )}
 
       {pickedNode && (
-        <Details node={pickedNode} links={pickedLinks} nameOf={nameOf} admin={admin} view={view}
-          onClose={() => setPicked(null)} onOpen={() => openNode(pickedNode)} onChanged={refresh} />
+        <Details node={pickedNode} links={pickedLinks} nameOf={nameOf} admin={admin} edit={edit} view={view}
+          onClose={() => pickNode(null)} onOpen={() => openNode(pickedNode)} onChanged={refresh}
+          onRemove={() => rf.deleteElements({ nodes: [{ id: pickedNode.key }] })} onPickLink={pickLink}
+          onRemoveLink={(key) => rf.deleteElements({ edges: [{ id: key }] })} />
       )}
-      {linkDraft && <LinkModal view={view} draft={linkDraft} nameOf={nameOf} onClose={() => setLinkDraft(null)} onSaved={refresh} />}
-      {addNode && <AddNodeModal view={view} at={rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 })}
-        onClose={() => setAddNode(false)} onSaved={refresh} />}
+      {activeLink && !pickedNode && (
+        <LinkPanel key={activeLink.key} view={view} link={activeLink} nodes={data!.nodes} edit={edit} onClose={() => setPickedLink(null)}
+          onChanged={async (key) => { await refresh(); pickLink(key); }} onRemove={() => rf.deleteElements({ edges: [{ id: activeLink.key }] })} />
+      )}
+      {linkDraft && <LinkModal view={view} draft={linkDraft} nodes={data?.nodes ?? []} onClose={() => setLinkDraft(null)} onSaved={refresh} />}
+      {addNode && <AddNodeModal view={view} at={centre()} onClose={() => setAddNode(false)} onSaved={refresh} />}
+      {addDevices && <AddDevicesModal at={centre()} onClose={() => setAddDevices(false)}
+        onSaved={async () => { await refresh(); setTimeout(() => rf.fitView(FIT), 150); }} />}
+    </div>
+  );
+}
+
+function Legend({ open, toggle }: { open: boolean; toggle: () => void }) {
+  const box = { background: "#0b1220d9", border: `1px solid ${C.line}`, color: C.muted };
+  if (!open) return <button className="rounded-full px-3 py-1 text-[11px]" style={box} onClick={toggle}>Legend</button>;
+  const item = "flex items-center gap-1 whitespace-nowrap";
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 rounded-xl px-3 py-1.5 text-[11px] max-w-[620px]" style={box}>
+      {SPEEDS.slice(1).map((x) => <span key={x.label} className={item}><span className="w-3 rounded" style={{ background: x.color, height: x.width }} />{x.label}</span>)}
+      <span className="basis-full h-0" />
+      {(Object.keys(MEDIA_LABEL) as Media[]).map((m) => (
+        <span key={m} className={item}><svg width={26} height={10}><Cable d="M 2 5 L 25 5" media={m} color="#38bdf8" w={2.5} /></svg>{MEDIA_LABEL[m]}</span>
+      ))}
+      <span className={item}><svg width={26} height={10}><path d="M 1 2.5 H 25 M 1 7.5 H 25" stroke="#38bdf8" strokeWidth={2} /></svg>Bond</span>
+      <span className={item}><span className="w-5 border-t border-dashed" style={{ borderColor: "#94a3b8" }} />Logical</span>
+      <span className={item}><span className="w-5 border-t border-dotted" style={{ borderColor: "#94a3b8" }} />Guest</span>
+      <span className={item}><span className="w-5 border-t-2 border-dashed" style={{ borderColor: C.crit }} />Down</span>
+      <button onClick={toggle} aria-label="Hide the legend">✕</button>
     </div>
   );
 }
@@ -294,144 +398,6 @@ function Overlay({ children }: { children: React.ReactNode }) {
     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
       <div className="rounded-xl px-4 py-3 text-sm" style={{ background: "#0b1220", border: `1px solid ${C.line}`, color: C.muted }}>{children}</div>
     </div>
-  );
-}
-
-function Details({ node, links, nameOf, admin, view, onClose, onOpen, onChanged }: {
-  node: TNode; links: TLink[]; nameOf: (k: string) => string; admin: boolean; view: string;
-  onClose: () => void; onOpen: () => void; onChanged: () => void;
-}) {
-  const [label, setLabel] = useState(node.label ?? "");
-  const [icon, setIcon] = useState(node.type);
-  useEffect(() => { setLabel(node.label ?? ""); setIcon(node.type); }, [node.key, node.label, node.type]);
-  const save = async () => {
-    await api("/plugins/topology/nodes", { method: "PATCH", body: { view, key: node.key, label, icon } });
-    onChanged();
-  };
-  const st = node.state ?? 3;
-  return (
-    <aside className="absolute top-3 right-3 bottom-3 w-80 max-w-[90vw] overflow-y-auto rounded-2xl p-4 z-10 text-sm"
-      style={{ background: "#0b1220f2", border: `1px solid ${C.line}`, color: C.text, marginTop: 64 }}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="font-semibold text-base truncate">{node.label || node.hostname || node.cidr}</div>
-          {node.ip && <div className="font-mono text-xs" style={{ color: C.muted }}>{node.ip}</div>}
-        </div>
-        <button onClick={onClose} aria-label="Close" style={{ color: C.muted }}>✕</button>
-      </div>
-      {node.kind === "device" && (
-        <div className="mt-3 space-y-1 text-xs">
-          <div><span style={{ color: STATE_COLOR[st] }}>●</span> {STATE_NAME[st]}{node.reason ? ` · ${node.reason}` : ""}</div>
-          <div style={{ color: C.muted }}>{ICON_LABEL[node.type] ?? node.type}{node.vendor ? ` · ${node.vendor}` : ""}{node.os ? ` · ${node.os}` : ""}</div>
-          <div>
-            <span style={{ color: C.crit }}>{node.crit ?? 0} critical</span> · <span style={{ color: C.warn }}>{node.warn ?? 0} warning</span>
-          </div>
-          <div className="flex gap-2 pt-2">
-            <button className="h-8 px-3 rounded-md text-xs font-medium" style={{ background: C.cyan, color: "#070b14" }}
-              onClick={onOpen}>{node.guests ? `Show ${node.guests} guests` : "Open device"}</button>
-            {!!node.guests && <a className="h-8 px-3 rounded-md text-xs leading-8" style={{ border: `1px solid ${C.line}` }} href={`/devices/${node.device_id}`}>Open device</a>}
-          </div>
-        </div>
-      )}
-      {node.kind === "network" && <div className="mt-2 text-xs" style={{ color: C.muted }}>Subnet {node.cidr} · {node.members} devices</div>}
-      {node.kind === "hub" && (
-        <div className="mt-2 text-xs" style={{ color: C.muted }}>
-          {node.members} devices are learned on {node.behind}: there is a switch NETsync doesn't monitor in between.
-          Rename it or change its icon below.
-        </div>
-      )}
-
-      <div className="mt-4 text-[11px] uppercase tracking-wider" style={{ color: C.muted }}>Links ({links.length})</div>
-      <ul className="mt-1 space-y-2">
-        {links.map((l) => {
-          const mine = l.a === node.key;
-          const other = mine ? l.b : l.a;
-          const myPort = mine ? l.a_port_name : l.b_port_name, theirPort = mine ? l.b_port_name : l.a_port_name;
-          const out = mine ? l.tx_bps : l.rx_bps, inn = mine ? l.rx_bps : l.tx_bps;
-          return (
-            <li key={l.key} className="rounded-lg px-2.5 py-2" style={{ background: "#070b14", border: `1px solid ${C.line}` }}>
-              <div className="font-medium truncate">{nameOf(other)}</div>
-              <div className="text-[11px] font-mono" style={{ color: C.muted }}>{myPort ?? "?"} ↔ {theirPort ?? "?"}</div>
-              {(out != null || inn != null) && (
-                <div className="text-[11px] font-mono">out {fmtBps(out)} · in {fmtBps(inn)}{l.util != null ? ` · ${l.util.toFixed(1)}%` : ""}</div>
-              )}
-              <div className="text-[10.5px]" style={{ color: l.up === false ? C.crit : C.muted }}>
-                {l.up === false ? "down · " : ""}{l.layer} · {SOURCE_LABEL[l.source] ?? l.source}{l.label ? ` · ${l.label}` : ""}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-
-      {admin && node.kind !== "network" && (
-        <div className="mt-4 space-y-2">
-          <div className="text-[11px] uppercase tracking-wider" style={{ color: C.muted }}>Display</div>
-          <input className="input w-full" value={label} placeholder={node.hostname ?? "Name"} onChange={(e) => setLabel(e.target.value)} maxLength={64} />
-          <select className="input w-full" value={icon} onChange={(e) => setIcon(e.target.value)} aria-label="Icon">
-            {Object.entries(ICON_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-          <button className="btn btn-sm" onClick={save}>Save</button>
-        </div>
-      )}
-    </aside>
-  );
-}
-
-function PortSelect({ deviceKey, value, onChange }: { deviceKey: string; value: string; onChange: (v: string) => void }) {
-  const id = deviceKey.startsWith("dev:") ? Number(deviceKey.slice(4)) : null;
-  const { data } = useQuery({ queryKey: ["topology-ports", id], enabled: id != null,
-    queryFn: () => api<{ index: string; name: string; alias: string | null }[]>(`/plugins/topology/ports/${id}`) });
-  if (id == null) return <div className="text-xs text-muted">No ports</div>;
-  return (
-    <select className="input w-full" value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">Any port</option>
-      {(data ?? []).map((p) => <option key={p.index} value={p.index}>{p.name}{p.alias ? ` (${p.alias})` : ""}</option>)}
-    </select>
-  );
-}
-
-function LinkModal({ view, draft, nameOf, onClose, onSaved }: {
-  view: string; draft: { a: string; b: string }; nameOf: (k: string) => string; onClose: () => void; onSaved: () => void;
-}) {
-  const [ap, setAp] = useState(""), [bp, setBp] = useState(""), [label, setLabel] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  const save = async () => {
-    try {
-      await api("/plugins/topology/links", { method: "POST", body: { view, a: draft.a, a_port: ap || null, b: draft.b, b_port: bp || null, label: label || null } });
-      onSaved(); onClose();
-    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
-  };
-  return (
-    <Modal title="New link" onClose={onClose}>
-      <div className="space-y-3 text-sm">
-        <div><div className="font-medium mb-1">{nameOf(draft.a)}</div><PortSelect deviceKey={draft.a} value={ap} onChange={setAp} /></div>
-        <div><div className="font-medium mb-1">{nameOf(draft.b)}</div><PortSelect deviceKey={draft.b} value={bp} onChange={setBp} /></div>
-        <input className="input w-full" placeholder="Label (optional)" value={label} maxLength={64} onChange={(e) => setLabel(e.target.value)} />
-        <p className="text-xs text-muted">With a port at either end the link shows that port's live traffic.</p>
-        {err && <p className="text-xs text-crit">{err}</p>}
-        <div className="flex justify-end gap-2"><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={save}>Add link</button></div>
-      </div>
-    </Modal>
-  );
-}
-
-function AddNodeModal({ view, at, onClose, onSaved }: { view: string; at: { x: number; y: number }; onClose: () => void; onSaved: () => void }) {
-  const [label, setLabel] = useState(""), [icon, setIcon] = useState("internet");
-  const save = async () => {
-    await api("/plugins/topology/nodes", { method: "POST", body: { view, label, icon, x: at.x - 75, y: at.y - 40 } });
-    onSaved(); onClose();
-  };
-  return (
-    <Modal title="Add node" onClose={onClose}>
-      <div className="space-y-3 text-sm">
-        <input className="input w-full" placeholder="Name, e.g. ISP upstream" value={label} maxLength={64} onChange={(e) => setLabel(e.target.value)} autoFocus />
-        <select className="input w-full" value={icon} onChange={(e) => setIcon(e.target.value)} aria-label="Icon">
-          {Object.entries(ICON_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-        <p className="text-xs text-muted">For things NETsync doesn't monitor: an upstream provider, an unmanaged switch, a customer site.</p>
-        <div className="flex justify-end gap-2"><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={!label.trim()} onClick={save}>Add</button></div>
-      </div>
-    </Modal>
   );
 }
 

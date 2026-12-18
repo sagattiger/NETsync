@@ -191,7 +191,7 @@ body { @apply bg-bg text-fg text-sm antialiased font-sans; }
 [data-theme="light"] :is(.text-accent, .md a, .link:hover, .hover\:text-accent:hover) { color: color-mix(in srgb, rgb(var(--accent)) 60%, black); }
 
 /* Topology (pages/Topology.tsx): moving dots on links, a pulse on critical devices, the edit-mode connector */
-@keyframes topo-flow { from { stroke-dashoffset: 15; } to { stroke-dashoffset: 0; } }
+@keyframes topo-flow { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
 @keyframes topo-pulse { 0%, 100% { box-shadow: 0 0 10px #f43f5e88, inset 0 0 12px #f43f5e22; } 50% { box-shadow: 0 0 28px #f43f5ecc, inset 0 0 16px #f43f5e44; } }
 .topo-crit { animation: topo-pulse 1.6s ease-in-out infinite; }
 .react-flow .topo-handle-hidden { opacity: 0; width: 1px; height: 1px; min-width: 0; min-height: 0; border: 0; left: 50%; top: 50%; right: auto; transform: translate(-50%, -50%); pointer-events: none; }

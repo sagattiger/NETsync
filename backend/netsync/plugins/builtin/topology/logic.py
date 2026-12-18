@@ -283,6 +283,63 @@ def build(devices: list[dict], ports: dict[int, list[dict]], obs: dict[int, dict
     return {"links": links.done(), "networks": networks, "hubs": hubs}
 
 
+LAG_TYPE = 161
+LAG_NAME = re.compile(r"^(bond|lag|ae|po|port-channel|bundle-ether|eth-trunk|trk)[-_ ]?\d", re.I)
+WIRELESS = re.compile(r"^(wlan|wifi|wlp|ath|wl)", re.I)
+# names that mean an optical slot: MikroTik sfp/qsfp, Cisco Te/Twe/Fo/Hu, Juniper xe/et, PON ports
+FIBER = re.compile(r"sfp|gpon|epon|xpon|^(te|tengig|twe|twentyfive|fo|forty|hu|hundred)[a-z]*\d|^(xe|et)-\d", re.I)
+
+
+def is_lag(p: dict | None) -> bool:
+    return bool(p) and (p.get("type") == LAG_TYPE or bool(LAG_NAME.match(p.get("name") or "")))
+
+
+def guess_media(ports: list[dict]) -> str | None:
+    """copper, fiber or wireless from the port type and name; None when neither end is a real port."""
+    real = [p for p in ports if not is_virtual_port(p) and not is_lag(p)]
+    if any(p.get("type") == 71 or WIRELESS.match(p.get("name") or "") for p in real):
+        return "wireless"
+    if any(FIBER.search(p.get("name") or "") for p in real):
+        return "fiber"
+    return "copper" if real else None
+
+
+def cable(pa: dict | None, pb: dict | None, style: dict | None = None) -> dict:
+    """How a link is drawn (cable type, shape, speed of one cable, number of cables) and what is wrong on it.
+    ``style`` holds an admin's choices; what they left empty is worked out from the ports at both ends."""
+    style = style or {}
+    ends = [p for p in (pa, pb) if p]
+    lags = [p for p in ends if is_lag(p)]
+    members = style.get("members") or (max([2, *(len(p.get("lag_members") or []) for p in lags)]) if lags else 1)
+    speed = style.get("speed")
+    if not speed:
+        # a bond reports the speed of all its cables together
+        each = [p["speed"] / members if is_lag(p) else p["speed"] for p in ends if p.get("speed")]
+        speed = min(each) if each else None
+    issues = []
+    for end, p in (("a", pa), ("b", pb)):
+        if not p:
+            continue
+        if p.get("duplex") == "half" and p.get("oper") == 1:
+            issues.append({"kind": "half_duplex", "end": end, "rate": None})
+        for kind in ("errors", "discards"):
+            if rate := p.get(kind):
+                issues.append({"kind": kind, "end": end, "rate": round(rate, 3)})
+    return {"media": style.get("media") or guess_media(ends), "shape": style.get("shape") or "straight",
+            "cable_speed": speed, "members": members, "issues": issues,
+            "style": {k: style.get(k) for k in ("media", "shape", "speed", "members")}}
+
+
+def fragments(v: dict) -> dict | None:
+    """IP fragmentation of a device per second, from its netstat values. SNMP counts it per device, not per port."""
+    def rate(*names: str) -> float:
+        return sum(v.get(f"ip_{n}_rate", v.get(f"ipv4_{n}_rate")) or 0 for n in names)
+
+    out = {"fragmented": round(rate("frag_oks"), 3), "reassembled": round(rate("reasm_reqds"), 3),
+           "failed": round(rate("frag_fails", "reasm_fails"), 3)}
+    return out if any(out.values()) else None
+
+
 def guest_links(host: int, guests: list[int]) -> list[dict]:
     """A Proxmox host's view: one virtual link to each of its guests."""
     out = Links()

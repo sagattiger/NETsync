@@ -22,6 +22,11 @@ IP_AD_ENT_IFINDEX = "1.3.6.1.2.1.4.20.1.2"  # older ipAddrTable (IPv4 only)
 IP_AD_ENT_NETMASK = "1.3.6.1.2.1.4.20.1.3"
 IFX = "1.3.6.1.2.1.31.1.1.1"
 
+DUPLEX = "1.3.6.1.2.1.10.7.2.1.19"  # EtherLike-MIB dot3StatsDuplexStatus: 1 unknown, 2 half, 3 full
+LAG_ATTACHED = "1.2.840.10006.300.43.1.2.1.1.13"  # IEEE8023-LAG-MIB dot3adAggPortAttachedAggID
+IF_STACK = "1.3.6.1.2.1.31.1.2.1.3"  # IF-MIB ifStackStatus, index <higher>.<lower>
+LAG_TYPE = 161  # ieee8023adLag
+
 DISCOVER_COLS = {
     "descr": f"{IF}.2",
     "type": f"{IF}.3",
@@ -92,6 +97,35 @@ def parse_ip_index(suffix: str) -> str | None:
     return None
 
 
+async def port_duplex(snmp) -> dict[str, str]:
+    """{ifIndex: "half" | "full"} from EtherLike-MIB; ports that don't say are left out."""
+    try:
+        rows = await snmp.walk(DUPLEX)
+    except Exception as e:  # noqa: BLE001 - optional table
+        log.debug("dot3StatsDuplexStatus: %s", e)
+        return {}
+    return {str(i): {2: "half", 3: "full"}[v] for i, v in rows.items() if v in (2, 3)}
+
+
+async def lag_members(snmp, lags: set[str]) -> dict[str, list[str]]:
+    """{ifIndex of a bond: [ifIndex of its ports]} from IEEE8023-LAG-MIB, else from ifStackTable."""
+    out: dict[str, set[str]] = {}
+    if not lags:
+        return {}
+    try:
+        for port, agg in (await snmp.walk(LAG_ATTACHED)).items():
+            if str(agg) in lags and str(agg) != str(port):
+                out.setdefault(str(agg), set()).add(str(port))
+        if not out:
+            for suffix in await snmp.walk(IF_STACK):  # "<higher>.<lower>"
+                high, _, low = suffix.partition(".")
+                if high in lags and low not in ("", "0"):
+                    out.setdefault(high, set()).add(low)
+    except Exception as e:  # noqa: BLE001 - optional tables
+        log.debug("bond members: %s", e)
+    return {k: sorted(v) for k, v in out.items()}
+
+
 async def port_addresses(snmp) -> dict[str, dict[str, list[str]]]:
     """{ifIndex: {"ipv4": ["10.0.0.1/24"], "ipv6": ["2001:db8::1"]}} from IP-MIB."""
     out: dict[str, dict[str, list[str]]] = {}
@@ -149,6 +183,8 @@ class InterfacesModule(Module):
             for key in ("ipv4", "ipv6"):
                 fam[key] = [a for a in fam[key] if general.keep_address(a, cfg)]
         up_only = cfg.get("ports_monitor_up_only", True)
+        duplex = await port_duplex(ctx.snmp)
+        bonds = await lag_members(ctx.snmp, {str(i) for i, r in rows.items() if r.get("type") == LAG_TYPE})
         specs = []
         for index, r in rows.items():
             if r.get("type") in SKIP_TYPES:
@@ -167,6 +203,8 @@ class InterfacesModule(Module):
                         "speed": speed,
                         "mac": mac(r.get("mac")),
                         "mtu": r.get("mtu"),
+                        "duplex": duplex.get(str(index)),
+                        "lag_members": bonds.get(str(index), []),
                         "ipv4": (addresses.get(str(index)) or {}).get("ipv4", []),
                         "ipv6": (addresses.get(str(index)) or {}).get("ipv6", []),
                         # Like CheckMK: only ports that are up at discovery get a service.

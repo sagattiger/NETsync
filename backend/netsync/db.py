@@ -76,6 +76,7 @@ ADDED_COLUMNS = {
     "ipbook_rows": ["book_id INTEGER REFERENCES ipbook_books(id) ON DELETE CASCADE"],
     "ipbook_columns": ["kind VARCHAR(8) NOT NULL DEFAULT 'service'"],
     "ipbook_books": ["scan BOOLEAN NOT NULL DEFAULT TRUE"],
+    "topo_links": ["media VARCHAR(12)", "shape VARCHAR(12)", "speed BIGINT", "members INTEGER"],
     "proxy_sources": ["position INTEGER NOT NULL DEFAULT 0"],
     "notification_rules": [
         "problem_types JSON",

@@ -252,3 +252,89 @@ def test_site_links_add_up_device_links_between_two_sites():
 
 def test_geo_view_and_site_keys_are_accepted():
     assert api.check_view("geo") == "geo" and api.check_key("site:3") == "site:3"
+
+
+# ------------------------------------------------------------------ cables
+
+
+def port(name, **kw):
+    return {"index": "1", "name": name, "type": 6, "speed": 1_000_000_000, "oper": 1, **kw}
+
+
+@pytest.mark.parametrize("name,kw,media", [
+    ("ether1", {}, "copper"), ("sfp-sfpplus1", {}, "fiber"), ("TenGigabitEthernet1/1", {}, "fiber"),
+    ("xe-0/0/1", {}, "fiber"), ("wlan1", {}, "wireless"), ("radio", {"type": 71}, "wireless"), ("vlan100", {}, None),
+])
+def test_cable_type_is_guessed_from_the_port(name, kw, media):
+    assert logic.cable(port(name, **kw), None)["media"] == media
+
+
+def test_a_single_link_is_one_cable_and_a_bond_shows_its_members():
+    assert logic.cable(port("ether1"), port("ether2"))["members"] == 1
+    c = logic.cable(port("bond0", speed=40_000_000_000, type=161, lag_members=["3", "4", "5", "6"]), None)
+    assert (c["members"], c["cable_speed"]) == (4, 10_000_000_000)
+    assert logic.cable(port("Port-channel1"), None)["members"] == 2  # members unknown: at least two
+
+
+def test_admin_style_wins_over_the_guess():
+    c = logic.cable(port("ether1"), None, {"media": "fiber", "speed": 100_000_000_000, "members": 3, "shape": "curved"})
+    assert (c["media"], c["cable_speed"], c["members"], c["shape"]) == ("fiber", 100_000_000_000, 3, "curved")
+    link = {"a": "dev:1", "a_port": "1", "b": "dev:2", "b_port": None}
+    t = api.traffic(link, {"dev:1#1": port("ether1", in_bps=0, out_bps=50e6)}, {"speed": 100_000_000})
+    assert (t["speed"], t["util"]) == (100_000_000, 50.0)
+
+
+def test_half_duplex_errors_and_discards_are_reported_per_end():
+    c = logic.cable(port("ether1", duplex="half", errors=1.5), port("ether2", discards=0.2, errors=0))
+    assert c["issues"] == [{"kind": "half_duplex", "end": "a", "rate": None}, {"kind": "errors", "end": "a", "rate": 1.5},
+                           {"kind": "discards", "end": "b", "rate": 0.2}]
+    assert logic.cable(port("ether1", duplex="half", oper=2), None)["issues"] == []  # no cable plugged in
+
+
+def test_fragmentation_of_a_device():
+    assert logic.fragments({"ip_frag_oks_rate": 2, "ip_reasm_reqds_rate": 1, "ip_reasm_fails_rate": 0.5}) == {
+        "fragmented": 2, "reassembled": 1, "failed": 0.5}
+    assert logic.fragments({"ip_frag_oks_rate": 0}) is None
+
+
+def test_addresses_at_a_link_end():
+    ifaces = [{"port": "1", "name": "ether1", "vlan": 20, "ip": "10.0.20.1/24"}, {"port": "2", "name": "x", "ip": "10.9.9.9"},
+              {"port": "1", "name": "ether1", "ip": "10.0.0.1/24"}]
+    assert api.end_ips(port("ether1", ipv4=["10.0.0.1/24"]), "1", ifaces) == [
+        {"ip": "10.0.0.1/24", "vlan": None}, {"ip": "10.0.20.1/24", "vlan": 20}]
+
+
+def test_interface_address_is_checked():
+    assert api.IfaceItem(name="e1", ip=" 10.0.0.1/24 ").ip == "10.0.0.1/24"
+    assert api.IfaceItem(name="e1", ip="").ip is None
+    for bad in ({"ip": "10.0.0.300"}, {"vlan": 5000}):
+        with pytest.raises(ValueError):
+            api.IfaceItem(name="e1", **bad)
+    with pytest.raises(ValueError):
+        api.AppItem(name="x", logo="javascript:alert(1)")
+
+
+class FakeSnmp:
+    def __init__(self, tables):
+        self.tables = tables
+
+    async def walk(self, oid):
+        return self.tables.get(oid, {})
+
+
+def test_duplex_and_bond_members_from_snmp():
+    import asyncio
+
+    from netsync.plugins.builtin import interfaces as i
+
+    assert asyncio.run(i.port_duplex(FakeSnmp({i.DUPLEX: {"1": 3, "2": 2, "3": 1}}))) == {"1": "full", "2": "half"}
+    lacp = FakeSnmp({i.LAG_ATTACHED: {"1": 10, "2": 10, "3": 0}})
+    assert asyncio.run(i.lag_members(lacp, {"10"})) == {"10": ["1", "2"]}
+    stack = FakeSnmp({i.IF_STACK: {"10.4": 1, "10.5": 1, "0.10": 1, "4.0": 1}})
+    assert asyncio.run(i.lag_members(stack, {"10"})) == {"10": ["4", "5"]}
+
+
+def test_discovery_is_off_by_default():
+    from netsync.plugins.builtin.topology import plugin
+
+    assert plugin.defaults == {"auto_discovery": False}
