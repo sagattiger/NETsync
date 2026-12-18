@@ -215,3 +215,17 @@ def test_devices_behind_one_port_get_an_unmanaged_switch():
     pairs = {(x["a"], x["b"]) for x in built["links"]}
     assert pairs == {("dev:1", "hub:1.4"), ("dev:2", "hub:1.4"), ("dev:3", "hub:1.4"), ("dev:1", "dev:4")}
     assert api.check_key("hub:1.4") == "hub:1.4"
+
+
+def test_lldp_port_id_mac_shared_by_a_bridge_is_not_guessed():
+    # rou001 sends its bridge MAC as LLDP port ID: ether1, the bridge and a VLAN all have it; the MAC table says ether4
+    m = "00:0c:29:00:00:a1"
+    ports = {1: [{"index": "1", "name": "ether1", "mac": m}, {"index": "4", "name": "ether4", "mac": "00:0c:29:00:00:a4"},
+                 {"index": "30", "name": "bridge", "type": 209, "mac": m}, {"index": "20", "name": "vlan100", "type": 135, "mac": m}],
+             2: [{"index": "1", "name": "ether1", "mac": "00:0c:29:00:00:b1"}]}
+    devices = [{"id": 1, "hostname": "rou001", "ip": None}, {"id": 2, "hostname": "rou002", "ip": None}]
+    obs = {1: {"lldp": [{"if": "20", "name": "rou002", "port_id": "ether1", "chassis": None, "ip": None}],
+               "fdb": {"4": ["00:0c:29:00:00:b1"]}},
+           2: {"lldp": [{"if": "1", "name": "rou001", "port_id": m, "chassis": m, "ip": None}]}}
+    [x] = logic.build(devices, ports, obs)["links"]
+    assert (x["a_port"], x["b_port"]) == ("4", "1")

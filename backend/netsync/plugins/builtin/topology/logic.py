@@ -115,10 +115,11 @@ class Index:
             return d, None
         return None
 
-    def port_of_mac(self, dev: int, m: str | None) -> str | None:
-        """The port with this MAC; when a bridge or VLAN shares it with one physical port, that port."""
+    def port_of_mac(self, dev: int, m: str | None, strict: bool = False) -> str | None:
+        """The port with this MAC; when a bridge or VLAN shares it with one physical port, that port (not when
+        ``strict``: a neighbour seen on a bridge or VLAN could be behind any of its ports)."""
         idx = (self.mac.get((m or "").lower()) or {}).get(dev) or []
-        if len(idx) > 1:
+        if len(idx) > 1 and not strict:
             virtual = {p["index"] for p in self.ports.get(dev, []) if is_virtual_port(p)}
             idx = [i for i in idx if i not in virtual]
         return idx[0] if len(idx) == 1 else None
@@ -127,9 +128,11 @@ class Index:
         for label in labels:
             if not label:
                 continue
-            if hit := self.by_mac(label):  # a port ID that is a MAC
-                if hit[0] == dev and hit[1]:
-                    return hit[1]
+            idx = (self.mac.get(label.lower()) or {}).get(dev) or []
+            if idx:  # a port ID that is a MAC: only when no other port (bridge, VLAN) shares it
+                if len(idx) == 1:
+                    return idx[0]
+                continue
             low = label.lower()
             for p in self.ports.get(dev, []):
                 if low in {(p.get("name") or "").lower(), (p.get("descr") or "").lower()}:
@@ -194,7 +197,7 @@ def build(devices: list[dict], ports: dict[int, list[dict]], obs: dict[int, dict
         for n in o.get("lldp") or []:
             hit = ix.find(ip=n.get("ip"), mac=n.get("chassis"), name=n.get("name"))
             if hit:
-                rp = ix.port_by_label(hit[0], n.get("port_id"), n.get("port_desc")) or hit[1]
+                rp = ix.port_by_label(hit[0], n.get("port_id"), n.get("port_desc"))  # the chassis MAC is no port
                 links.add(dev_key(dev), n.get("if"), dev_key(hit[0]), rp, "lldp")
         for n in o.get("cdp") or []:
             hit = ix.find(ip=n.get("ip"), name=n.get("name"))
@@ -203,7 +206,7 @@ def build(devices: list[dict], ports: dict[int, list[dict]], obs: dict[int, dict
         for n in o.get("mndp") or []:
             hit = ix.find(ip=n.get("ip"), mac=n.get("mac"), name=n.get("name"))
             if hit:
-                rp = ix.port_of_mac(hit[0], n.get("mac")) or hit[1]
+                rp = ix.port_of_mac(hit[0], n.get("mac"), strict=True)
                 links.add(dev_key(dev), n.get("if"), dev_key(hit[0]), rp, "mndp")
 
     # 2. MAC address tables: each device hangs off the port that learned the fewest MACs
