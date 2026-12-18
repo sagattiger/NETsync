@@ -70,7 +70,8 @@ export function useWeather(): WeatherState {
     const start: Shown = { sites: true, warnings: true, clouds: false, rain: false, snow: false, flood: true, fire: true };
     try { return { ...start, ...JSON.parse(localStorage.getItem("netsync_topo_weather") ?? "{}") }; } catch { return start; }
   });
-  const { data } = useQuery({ queryKey: ["topology-weather"], queryFn: () => api<Weather>("/plugins/topology/weather"), refetchInterval: 300_000, staleTime: 120_000 });
+  const { data } = useQuery({ queryKey: ["topology-weather"], queryFn: () => api<Weather>("/plugins/topology/weather"), staleTime: 30_000,
+    refetchInterval: (q) => (q.state.data?.sources?.some((s) => !s.ok) ? 60_000 : 300_000) }); // sooner while a source is late
   const toggle = (k: LayerKey) => setShown((s) => {
     const next = { ...s, [k]: !s[k] };
     localStorage.setItem("netsync_topo_weather", JSON.stringify(next));

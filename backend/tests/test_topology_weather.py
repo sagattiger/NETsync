@@ -104,6 +104,26 @@ def test_answers_are_cached_and_an_old_one_survives_a_failure(monkeypatch):
     asyncio.run(run())
 
 
+def test_a_slow_gdacs_does_not_hold_the_map_and_arrives_later(monkeypatch):
+    store = FakeRedis()
+    monkeypatch.setattr(w, "redis", lambda: store)
+    monkeypatch.setattr(w, "PATIENCE", 0.01)
+    real = httpx.AsyncClient
+
+    async def slow(_req):
+        await asyncio.sleep(0.1)
+        return httpx.Response(200, json={"features": []})
+
+    monkeypatch.setattr(w.httpx, "AsyncClient", lambda **_kw: real(transport=httpx.MockTransport(slow)))
+
+    async def run():
+        assert (await w.gdacs())["ok"] is False
+        await asyncio.sleep(0.3)
+        assert (await w.gdacs())["ok"] is True
+
+    asyncio.run(run())
+
+
 def test_only_the_sources_that_cover_the_sites_are_asked(monkeypatch):
     asked = []
 

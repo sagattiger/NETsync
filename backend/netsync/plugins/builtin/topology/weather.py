@@ -37,6 +37,7 @@ GDACS = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/EVENTS4APP"
 
 KEEP = 6 * 3600  # an old answer is better than none for this long
 RETRY = 300
+PATIENCE = 8  # seconds the map waits for GDACS, which can take a minute
 FIRE_HOURS = 3
 FIRE_KM = 25
 EVENT_KM = {"FL": 100, "WF": 50, "TC": 300}
@@ -44,6 +45,7 @@ BRASILIA = timezone(timedelta(hours=-3))  # INMET's times; no daylight saving si
 
 _locks: dict[str, asyncio.Lock] = {}
 _met_slots = asyncio.Semaphore(4)
+_background: set[asyncio.Task] = set()
 
 
 # ---------------------------------------------------------------- geometry
@@ -251,13 +253,22 @@ async def inmet(client: httpx.AsyncClient) -> dict:
     return await _cached("inmet", load)
 
 
-async def gdacs(client: httpx.AsyncClient) -> dict:
+async def gdacs() -> dict:
+    """Not waited for longer than PATIENCE: a slow answer goes on in the background, for the next time."""
     async def load(_old):
-        r = await client.get(GDACS, headers=_headers())
+        async with httpx.AsyncClient(timeout=90, follow_redirects=True) as client:
+            r = await client.get(GDACS, headers=_headers())
         r.raise_for_status()
         return parse_gdacs(r.json()), 1800, None
 
-    return await _cached("gdacs", load)
+    task = asyncio.create_task(_cached("gdacs", load))
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+    done, _ = await asyncio.wait({task}, timeout=PATIENCE)
+    if done:
+        return task.result()
+    raw = await redis().get("netsync:weather:gdacs")
+    return {**(json.loads(raw) if raw else {"data": None, "at": 0}), "ok": False}
 
 
 async def inpe(client: httpx.AsyncClient) -> dict:
@@ -295,7 +306,7 @@ async def collect(sites: list[dict], power: dict[int, tuple[int, int]], contact:
             *(forecast(client, s["lat"], s["lon"], contact) for s in sites),
             inmet(client) if _inside(sites, -34, 6, -74, -34) else skip(),
             inpe(client) if _inside(sites, -57, 13, -82, -34) else skip(),
-            gdacs(client))
+            gdacs())
     now = datetime.now(UTC)
     oldest = now.timestamp() - FIRE_HOURS * 3600
     warnings = [w for w in warn["data"] or [] if datetime.fromisoformat(w["end"]) > now]
