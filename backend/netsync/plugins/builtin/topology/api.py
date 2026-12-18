@@ -21,7 +21,7 @@ from netsync.plugins.builtin.topology.neighbors import KIND as NBR_KIND
 
 router = APIRouter()
 VIEW_RE = re.compile(r"^(main|host:\d+)$")
-KEY_RE = re.compile(r"^(dev:\d+|net:[0-9./]{9,18}|custom:\d+)$")
+KEY_RE = re.compile(r"^(dev:\d+|net:[0-9./]{9,18}|custom:\d+|hub:\d+\.\d+)$")
 ICONS = ("router", "switch", "firewall", "olt", "proxmox", "server", "vm", "lxc", "docker", "ap", "cloud", "internet",
          "other")
 
@@ -40,7 +40,7 @@ def check_key(key: str) -> str:
 
 def _port(c: Component) -> dict:
     a, v = c.attrs or {}, c.values or {}
-    return {"index": c.index, "name": c.name, "descr": a.get("if_descr"), "mac": a.get("mac"), "ipv4": a.get("ipv4") or [],
+    return {"index": c.index, "name": c.name, "type": a.get("if_type"), "descr": a.get("if_descr"), "mac": a.get("mac"), "ipv4": a.get("ipv4") or [],
             "speed": a.get("speed") or 0, "oper": v.get("oper"), "in_bps": v.get("in_bps"), "out_bps": v.get("out_bps")}
 
 
@@ -100,7 +100,7 @@ async def load_view(session, user, view: str) -> dict:
     if view == "main":
         built = logic.build(dicts, ports, obs)
     else:
-        built = {"links": logic.guest_links(host, [i for i in ids if i != host]), "networks": []}
+        built = {"links": logic.guest_links(host, [i for i in ids if i != host]), "networks": [], "hubs": []}
 
     saved = {n.key: n for n in await session.scalars(select(TopoNode).where(TopoNode.view == view))}
     extra = list(await session.scalars(select(TopoLink).where(TopoLink.view == view)))
@@ -130,6 +130,16 @@ async def load_view(session, user, view: str) -> dict:
         nodes.append({"key": net["key"], "kind": "network", "label": (s.label if s else None) or net["cidr"],
                       "cidr": net["cidr"], "members": len(net["members"]), "type": "cloud",
                       "x": s.x if s else None, "y": s.y if s else None})
+    names = {d.id: d.hostname for d in devices}
+    port_names = {(dev, p["index"]): p["name"] for dev, ps in ports.items() for p in ps}
+    for hub in built["hubs"]:
+        if hub["key"] in hidden_nodes:
+            continue
+        s = saved.get(hub["key"])
+        nodes.append({"key": hub["key"], "kind": "hub", "type": (s.icon if s and s.icon else "switch"),
+                      "label": (s.label if s else None) or "Unmanaged switch",
+                      "behind": f"{names.get(hub['device'], '?')} {port_names.get((hub['device'], hub['port']), hub['port'])}",
+                      "members": len(hub["members"]), "x": s.x if s else None, "y": s.y if s else None})
     for k, s in saved.items():
         if k.startswith("custom:") and not s.hidden:
             nodes.append({"key": k, "kind": "custom", "label": s.label or "Node", "type": s.icon or "other",

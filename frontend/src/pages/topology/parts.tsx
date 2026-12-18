@@ -34,7 +34,8 @@ export const DeviceNode = memo(function DeviceNode({ data, selected }: NodeProps
   const net = d.kind === "network";
   const state = d.kind === "device" ? d.state ?? 3 : null;
   const ring = state == null ? C.cyan : STATE_COLOR[state] ?? C.unknown;
-  const tint = d.kind === "device" ? (state === 0 ? C.cyan : ring) : net ? "#38bdf8" : C.violet;
+  const hub = d.kind === "hub";
+  const tint = d.kind === "device" ? (state === 0 ? C.cyan : ring) : net ? "#38bdf8" : hub ? "#94a3b8" : C.violet;
   const size = net ? 48 : TILE;
   const title = d.kind === "device" ? d.label || d.hostname : d.label;
   return (
@@ -42,7 +43,7 @@ export const DeviceNode = memo(function DeviceNode({ data, selected }: NodeProps
       <div className={`relative rounded-2xl flex items-center justify-center ${state === 2 ? "topo-crit" : ""}`}
         style={{
           width: size, height: size, color: tint, background: `radial-gradient(circle at 50% 35%, ${C.node}, #070b14)`,
-          border: `1.5px solid ${selected || d.hit ? "#f8fafc" : ring}`,
+          border: `1.5px ${hub ? "dashed" : "solid"} ${selected || d.hit ? "#f8fafc" : hub ? "#64748b" : ring}`,
           boxShadow: `0 0 ${state === 2 ? 22 : 12}px ${ring}${state === 0 ? "40" : "88"}, inset 0 0 12px ${ring}22`,
           marginTop: net ? (TILE - 48) / 2 : 0, marginBottom: net ? (TILE - 48) / 2 : 0,
         }}>
@@ -68,6 +69,7 @@ export const DeviceNode = memo(function DeviceNode({ data, selected }: NodeProps
         <div className="text-[12px] font-semibold truncate" style={{ color: C.text }} title={title ?? ""}>{title}</div>
         {d.kind === "device" && d.ip && <div className="text-[10.5px] font-mono" style={{ color: C.muted }}>{d.ip}</div>}
         {net && <div className="text-[10.5px]" style={{ color: C.muted }}>{d.members} devices</div>}
+        {hub && <div className="text-[10.5px]" style={{ color: C.muted }}>behind {d.behind}</div>}
       </div>
     </div>
   );

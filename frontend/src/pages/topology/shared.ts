@@ -20,7 +20,7 @@ export const ICON_LABEL: Record<string, string> = {
 };
 
 export interface TNode {
-  key: string; kind: "device" | "network" | "custom"; type: string; label?: string | null;
+  key: string; kind: "device" | "network" | "custom" | "hub"; behind?: string; type: string; label?: string | null;
   x: number | null; y: number | null;
   device_id?: number; hostname?: string; ip?: string | null; auto_type?: string;
   os?: string | null; vendor?: string | null; sys_descr?: string | null; device_type?: string | null;

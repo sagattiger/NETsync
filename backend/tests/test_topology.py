@@ -185,3 +185,33 @@ def test_views_and_keys_are_checked():
             api.check_view(bad)
     with pytest.raises(HTTPException):
         api.check_key("dev:1;drop")
+
+
+def test_a_vlan_port_gives_way_to_the_physical_port():
+    # MikroTik reports its LLDP neighbour on a VLAN interface; the MAC table knows the cable's port
+    ports = {1: [{"index": "4", "name": "ether4", "mac": "00:0c:29:00:00:a4", "ipv4": []},
+                 {"index": "20", "name": "vlan100-srv", "type": 135, "mac": "00:0c:29:00:00:a4", "ipv4": []}],
+             2: [{"index": "1", "name": "ether1", "mac": "00:0c:29:00:00:b1", "ipv4": []}]}
+    devices = [{"id": 1, "hostname": "rou001", "ip": None}, {"id": 2, "hostname": "rou002", "ip": None}]
+    obs = {1: {"lldp": [{"if": "20", "name": "rou002", "port_id": "ether1", "chassis": None, "ip": None}],
+               "fdb": {"4": ["00:0c:29:00:00:b1"]}}}
+    [x] = logic.build(devices, ports, obs)["links"]
+    assert (x["a_port"], x["b_port"], x["source"]) == ("4", "1", "lldp")
+
+
+def test_bridge_sharing_a_mac_with_one_nic_resolves_to_the_nic():
+    ix = logic.Index([{"id": 1, "hostname": "pve", "ip": None}],
+                     {1: [{"index": "2", "name": "eno1", "mac": "00:0c:29:00:00:c1"},
+                          {"index": "9", "name": "vmbr0", "mac": "00:0c:29:00:00:c1"}]})
+    assert ix.by_mac("00:0c:29:00:00:c1") == (1, "2")
+
+
+def test_devices_behind_one_port_get_an_unmanaged_switch():
+    devices = [{"id": i, "hostname": f"d{i}", "ip": None} for i in (1, 2, 3, 4)]
+    ports = {i: [{"index": "1", "name": "eth0", "mac": f"00:0c:29:00:00:0{i}", "ipv4": []}] for i in (1, 2, 3, 4)}
+    obs = {1: {"fdb": {"4": ["00:0c:29:00:00:02", "00:0c:29:00:00:03"], "5": ["00:0c:29:00:00:04"]}}}
+    built = logic.build(devices, ports, obs)
+    assert built["hubs"] == [{"key": "hub:1.4", "device": 1, "port": "4", "members": [2, 3]}]
+    pairs = {(x["a"], x["b"]) for x in built["links"]}
+    assert pairs == {("dev:1", "hub:1.4"), ("dev:2", "hub:1.4"), ("dev:3", "hub:1.4"), ("dev:1", "dev:4")}
+    assert api.check_key("hub:1.4") == "hub:1.4"

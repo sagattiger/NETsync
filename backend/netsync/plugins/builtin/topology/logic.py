@@ -13,12 +13,24 @@ A logical link is left out when the same two devices already have a physical one
 from __future__ import annotations
 
 import ipaddress
+import re
 from typing import Any
 
 PRIORITY = {"manual": -1, "lldp": 0, "cdp": 1, "mndp": 2, "fdb": 3, "subnet": 4, "arp": 5, "proxmox": 6}
 PHYSICAL = {"lldp", "cdp", "mndp", "fdb"}
 MIN_PREFIX = 16  # wider networks are not drawn
 BAD_MACS = {"00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff"}
+# interfaces that aren't a cable: VLANs, bridges, tunnels, loopback (IF-MIB ifType), or named like one
+VIRTUAL_IF_TYPES = {24, 53, 131, 135, 136, 209}
+VIRTUAL_NAME = re.compile(r"^(vlan|vmbr|br-|bridge|lo\d*$|tun|gre|wg|veth|tap|docker|virbr)|\.\d+$", re.I)
+
+
+def is_virtual_port(p: dict) -> bool:
+    return p.get("type") in VIRTUAL_IF_TYPES or bool(VIRTUAL_NAME.search(p.get("name") or ""))
+
+
+def hub_key(sw: int, port: str) -> str:
+    return f"hub:{sw}.{port}"
 
 
 def dev_key(i: int) -> str:
@@ -82,8 +94,8 @@ class Index:
         owners = self.mac.get((m or "").lower())
         if not owners or len(owners) != 1:
             return None  # unknown, or shared by several devices (VRRP, clones)
-        dev, idx = next(iter(owners.items()))
-        return dev, idx[0] if len(idx) == 1 else None
+        dev = next(iter(owners))
+        return dev, self.port_of_mac(dev, m)
 
     def by_name(self, name: str | None) -> int | None:
         """The full name first, then its first label."""
@@ -104,7 +116,11 @@ class Index:
         return None
 
     def port_of_mac(self, dev: int, m: str | None) -> str | None:
+        """The port with this MAC; when a bridge or VLAN shares it with one physical port, that port."""
         idx = (self.mac.get((m or "").lower()) or {}).get(dev) or []
+        if len(idx) > 1:
+            virtual = {p["index"] for p in self.ports.get(dev, []) if is_virtual_port(p)}
+            idx = [i for i in idx if i not in virtual]
         return idx[0] if len(idx) == 1 else None
 
     def port_by_label(self, dev: int, *labels: str | None) -> str | None:
@@ -122,8 +138,20 @@ class Index:
 
 
 class Links:
-    def __init__(self):
+    """Links, merged when they are the same cable seen twice. A port that isn't a cable (a VLAN or bridge) gives way
+    to the physical port found by another source."""
+
+    def __init__(self, virtual: set[tuple[str, str]] | None = None):
         self.items: list[dict] = []
+        self.virtual = virtual or set()
+
+    def _fits(self, node: str, old: str | None, new: str | None) -> bool:
+        return old is None or new is None or old == new or (node, old) in self.virtual or (node, new) in self.virtual
+
+    def _pick(self, node: str, old: str | None, new: str | None) -> str | None:
+        if old is None or ((node, old) in self.virtual and new is not None and (node, new) not in self.virtual):
+            return new
+        return old
 
     def add(self, a: str, ap: str | None, b: str, bp: str | None, source: str) -> None:
         if a == b:
@@ -137,8 +165,8 @@ class Links:
         for x in same:
             if x["layer"] != layer:
                 continue
-            if (x["a_port"] in (None, ap) or ap is None) and (x["b_port"] in (None, bp) or bp is None):
-                x["a_port"], x["b_port"] = x["a_port"] or ap, x["b_port"] or bp
+            if self._fits(a, x["a_port"], ap) and self._fits(b, x["b_port"], bp):
+                x["a_port"], x["b_port"] = self._pick(a, x["a_port"], ap), self._pick(b, x["b_port"], bp)
                 if PRIORITY[source] < PRIORITY[x["source"]]:
                     x["source"] = source
                 return
@@ -152,10 +180,11 @@ class Links:
 
 def build(devices: list[dict], ports: dict[int, list[dict]], obs: dict[int, dict]) -> dict[str, Any]:
     """devices: [{id, hostname, sys_name, ip, ip_addresses}]; ports: {device id: [{index, name, descr, mac, ipv4}]};
-    obs: {device id: the ``topo_nbrs`` attrs}. Returns {"links": [...], "networks": [{key, cidr, members}]}."""
+    obs: {device id: the ``topo_nbrs`` attrs}.
+    Returns {"links": [...], "networks": [{key, cidr, members}], "hubs": [{key, device, port, members}]}."""
     ix = Index(devices, ports)
     ids = {d["id"] for d in devices}
-    links = Links()
+    links = Links({(dev_key(d), p["index"]) for d, ps in ports.items() for p in ps if is_virtual_port(p)})
 
     # 1. neighbour protocols
     for dev in sorted(obs):
@@ -179,6 +208,7 @@ def build(devices: list[dict], ports: dict[int, list[dict]], obs: dict[int, dict
 
     # 2. MAC address tables: each device hangs off the port that learned the fewest MACs
     fdb = {dev: (obs[dev] or {}).get("fdb") or {} for dev in obs if dev in ids}
+    found: dict[tuple[int, str], list[tuple[int, str | None]]] = {}
     for d in sorted(ids):
         macs = {(p.get("mac") or "").lower() for p in ports.get(d, [])} - BAD_MACS - {""}
         best: list[tuple[int, int, str, str]] = []
@@ -195,7 +225,24 @@ def build(devices: list[dict], ports: dict[int, list[dict]], obs: dict[int, dict
         if len(best) > 1 and best[1][0] == best[0][0] and best[1][1] != best[0][1]:
             continue  # two switches equally close: don't guess
         n, sw, port, m = best[0]
-        links.add(dev_key(sw), port, dev_key(d), ix.port_of_mac(d, m), "fdb")
+        found.setdefault((sw, port), []).append((d, ix.port_of_mac(d, m)))
+    # several devices behind one switch port: there is a switch NETsync doesn't see in between
+    hubs = []
+    for (sw, port), behind in sorted(found.items()):
+        direct = {x["b"] if x["a"] == dev_key(sw) else x["a"] for x in links.items
+                  if x["layer"] == "physical" and dev_key(sw) in (x["a"], x["b"])}
+        rest = [(d, p) for d, p in behind if dev_key(d) not in direct]
+        if len(rest) < 2:
+            rest = []
+        for d, p in behind:
+            if (d, p) not in rest:
+                links.add(dev_key(sw), port, dev_key(d), p, "fdb")
+        if rest:
+            hub = hub_key(sw, port)
+            hubs.append({"key": hub, "device": sw, "port": port, "members": sorted(d for d, _ in rest)})
+            links.add(dev_key(sw), port, hub, None, "fdb")
+            for d, p in rest:
+                links.add(hub, None, dev_key(d), p, "fdb")
 
     # 3. subnets on the ports, 4. completed with ARP
     nets: dict[str, dict[int, tuple[str | None, str]]] = {}
@@ -230,7 +277,7 @@ def build(devices: list[dict], ports: dict[int, list[dict]], obs: dict[int, dict
             networks.append({"key": net_key(cidr), "cidr": cidr, "members": sorted(members)})
             for d, (p, s) in sorted(members.items()):
                 links.add(dev_key(d), p, net_key(cidr), None, s)
-    return {"links": links.done(), "networks": networks}
+    return {"links": links.done(), "networks": networks, "hubs": hubs}
 
 
 def guest_links(host: int, guests: list[int]) -> list[dict]:

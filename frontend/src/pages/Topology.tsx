@@ -317,6 +317,12 @@ function Details({ node, links, nameOf, admin, view, onClose, onOpen, onChanged 
         </div>
       )}
       {node.kind === "network" && <div className="mt-2 text-xs" style={{ color: C.muted }}>Subnet {node.cidr} · {node.members} devices</div>}
+      {node.kind === "hub" && (
+        <div className="mt-2 text-xs" style={{ color: C.muted }}>
+          {node.members} devices are learned on {node.behind}: there is a switch NETsync doesn't monitor in between.
+          Rename it or change its icon below.
+        </div>
+      )}
 
       <div className="mt-4 text-[11px] uppercase tracking-wider" style={{ color: C.muted }}>Links ({links.length})</div>
       <ul className="mt-1 space-y-2">

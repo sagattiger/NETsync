@@ -39,6 +39,10 @@ name shared by several devices) is left out rather than guessed. The best source
 1. **LLDP, CDP or MikroTik neighbours.**
 2. **MAC address table:** a device is plugged into the switch port that learned its MAC with the fewest other MACs
    behind it, so the edge port wins over the uplinks. When two switches are equally close, nothing is drawn.
+   - When two or more devices end up on the same port, there must be a switch NETsync doesn't see in between. The
+     diagram draws an **unmanaged switch** node (dashed) on that port. Admins can rename it or change its icon.
+   - A neighbour reported on a VLAN or bridge interface (MikroTik does this) is moved to the physical port the MAC
+     table found for the same pair, and a bridge sharing its MAC with one network card resolves to that card.
 3. **Subnets:**
    - two devices on the same subnet (/16 to /31) get a logical link;
    - three or more get a **network node** (a cloud) that they all join, so the diagram doesn't turn into a full mesh;
