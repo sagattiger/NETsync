@@ -29,6 +29,8 @@ import { Empty } from "./components/ui";
 
 // Dev-only widget gallery (kept out of production bundles unless built with VITE_UI_KIT=1).
 const SHOW_UI_KIT = import.meta.env.DEV || import.meta.env.VITE_UI_KIT === "1";
+// React Flow is big: the topology page loads it on its own
+const Topology = lazy(() => import("./pages/Topology"));
 const UiKit = SHOW_UI_KIT ? lazy(() => import("./pages/UiKit")) : null;
 
 /** Pages inside the app shell. Each tab renders these against its own location (components/Tabs.tsx). */
@@ -42,6 +44,7 @@ export const pageRoutes = (
     <Route path="/probes/:id" element={<ProbePage />} />
     <Route path="/crowdsec" element={<CrowdSec />} />
     <Route path="/proxies" element={<Proxies />} />
+    <Route path="/topology" element={<Suspense fallback={null}><Topology /></Suspense>} />
     <Route path="/ipbook" element={<IpBook />} />
     <Route path="/ipbook/:networkId" element={<IpBook />} />
     <Route path="/syslog" element={<Syslog />} />

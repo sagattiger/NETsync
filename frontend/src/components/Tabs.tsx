@@ -293,7 +293,7 @@ const STATIC: [string, string, string][] = [
   ["/setup/terminal", "Terminal access", "lock"], ["/terminal", "Terminal", "terminal"],
   ["/settings", "Settings", "gear"], ["/settings/charts", "Chart settings", "palette"], ["/settings/appearance", "Appearance", "sliders"], ["/settings/sites", "Sites", "globe"], ["/settings/general", "General settings", "gear"], ["/settings/general/housekeeping", "Housekeeping", "list"], ["/settings/general/discovery", "Discovery settings", "search"],
   ["/setup/ai-tools", "AI tools & MCP", "terminal"], ["/settings/general/api-tokens", "API tokens", "lock"], ["/profile", "Profile", "user"],
-  ["/proxies", "Proxies", "globe"], ["/crowdsec", "CrowdSec", "shield"], ["/maintenance", "Maintenance", "pause"], ["/ipbook", "IP Book", "network"], ["/about", "About", "info"],
+  ["/proxies", "Proxies", "globe"], ["/topology", "Topology", "network"], ["/crowdsec", "CrowdSec", "shield"], ["/maintenance", "Maintenance", "pause"], ["/ipbook", "IP Book", "network"], ["/about", "About", "info"],
 ];
 
 export interface TabInfo { title: string; icon: string; state?: number }

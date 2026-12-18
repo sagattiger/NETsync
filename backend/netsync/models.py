@@ -858,3 +858,44 @@ class IpbReveal(Base):
     column: Mapped[str] = mapped_column(String(64))
     action: Mapped[str] = mapped_column(String(8))  # reveal | copy
     time: Mapped[datetime] = utcnow_col()
+
+
+# --------------------------------------------------------------------------- topology (plugins/builtin/topology)
+
+class TopoNode(Base):
+    """A node's place on a topology view, a device an admin hid, or a node an admin drew (key "custom:<n>").
+
+    ``view`` is "main" or "host:<device id>" (a Proxmox host's guests). ``key`` is "dev:<id>", "net:<cidr>" or
+    "custom:<n>"."""
+
+    __tablename__ = "topo_nodes"
+    __table_args__ = (UniqueConstraint("view", "key"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    view: Mapped[str] = mapped_column(String(32), default="main")
+    key: Mapped[str] = mapped_column(String(64))
+    x: Mapped[float | None] = mapped_column(Float)
+    y: Mapped[float | None] = mapped_column(Float)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+    label: Mapped[str | None] = mapped_column(String(64))
+    icon: Mapped[str | None] = mapped_column(String(16))  # override of the automatic icon
+    updated_by: Mapped[str | None] = mapped_column(String(64))
+
+
+class TopoLink(Base):
+    """A link an admin drew (source "manual"), or an automatic one an admin deleted (hidden, so it stays deleted)."""
+
+    __tablename__ = "topo_links"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    view: Mapped[str] = mapped_column(String(32), default="main")
+    key: Mapped[str] = mapped_column(String(160), index=True)
+    a: Mapped[str] = mapped_column(String(64))
+    a_port: Mapped[str | None] = mapped_column(String(128))
+    b: Mapped[str] = mapped_column(String(64))
+    b_port: Mapped[str | None] = mapped_column(String(128))
+    source: Mapped[str] = mapped_column(String(16), default="manual")
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+    label: Mapped[str | None] = mapped_column(String(64))
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = utcnow_col()
