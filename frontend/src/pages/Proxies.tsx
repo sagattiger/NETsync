@@ -10,6 +10,7 @@ import PluginSettingsModal from "../components/PluginSettingsModal";
 import { usePresets } from "../presets";
 import { PresetCard, PresetGrid, useMetricNames } from "./device/charts";
 import { useMe } from "./probes/shared";
+import { blockAddress, Blocking, BlockingCard, useBlocking } from "./ProxyBlocking";
 
 type Kind = "zoraxy" | "traefik";
 interface Backend { target: string | null; up: boolean | null; code: number | null; ms: number | null }
@@ -241,10 +242,18 @@ const ATTACK_KIND: Record<string, string> = {
 const iso = (ts: number) => new Date(ts * 1000).toISOString();
 
 /** A running attack: what it is, since when and who sends it (addresses for operators and admins). */
-function AttackBanner({ a, output }: { a: Attack; output: string | null }) {
+function AttackBanner({ a, output, sourceId, blocking, admin }: { a: Attack; output: string | null; sourceId: number; blocking?: Blocking; admin: boolean }) {
+  const qc = useQueryClient();
+  const [error, setError] = useState("");
   const e = a.episode;
   if (!e) return null;
   const crit = e.level === "CRIT";
+  const blocked = new Set(blocking?.blocks.filter((b) => b.active).map((b) => b.ip));
+  async function block(ip: string) {
+    setError("");
+    try { await blockAddress(ip, sourceId, blocking!.minutes); } catch (err: any) { setError(err.message); }
+    qc.invalidateQueries({ queryKey: ["proxy-blocking"] });
+  }
   return (
     <div role="alert" className={`border rounded-lg p-4 space-y-3 ${crit ? "border-crit/40 bg-crit/10" : "border-warn/40 bg-warn/10"}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -256,7 +265,7 @@ function AttackBanner({ a, output }: { a: Attack; output: string | null }) {
       {e.ips.length > 0 && (
         <div className="overflow-x-auto">
           <table className="tbl">
-            <thead><tr><th>Busiest addresses</th><th className={hideSm}>Name</th><th>Country</th><th className="text-right">Peak requests</th></tr></thead>
+            <thead><tr><th>Busiest addresses</th><th className={hideSm}>Name</th><th>Country</th><th className="text-right">Peak requests</th>{!!blocking?.routers.length && <th />}</tr></thead>
             <tbody>
               {e.ips.map((r) => (
                 <tr key={r.ip}>
@@ -264,12 +273,17 @@ function AttackBanner({ a, output }: { a: Attack; output: string | null }) {
                   <td className={`text-xs text-fg2 break-all ${hideSm}`}>{r.name ?? "–"}</td>
                   <td className="text-xs whitespace-nowrap">{r.country ? countryName(r.country) : "–"}</td>
                   <td className="text-right tabular-nums">{rate(r.rps)}</td>
+                  {!!blocking?.routers.length && (
+                    <td className="text-right">{blocked.has(r.ip) ? <span className="text-xs text-ok">blocked</span>
+                      : admin && r.public && !r.ip.includes(":") && <button className="btn btn-sm" onClick={() => block(r.ip)}>Block</button>}</td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      {error && <div className="text-sm text-crit">{error}</div>}
     </div>
   );
 }
@@ -320,7 +334,7 @@ function HostTcp({ host, range }: { host: { id: number; hostname: string }; rang
   );
 }
 
-function SourceSection({ s, admin, range, onEdit, first, last }: { s: Source; admin: boolean; range: string; onEdit: () => void; first: boolean; last: boolean }) {
+function SourceSection({ s, admin, range, onEdit, first, last, blocking }: { blocking?: Blocking; s: Source; admin: boolean; range: string; onEdit: () => void; first: boolean; last: boolean }) {
   const qc = useQueryClient();
   const names = useMetricNames(s.device_id);
   const [running, setRunning] = useState(false);
@@ -362,7 +376,7 @@ function SourceSection({ s, admin, range, onEdit, first, last }: { s: Source; ad
             {s.last_error && <span className="text-crit">{s.last_error}</span>}
             <Link className="link" to={`/devices/${s.device_id}`}>services &amp; graphs</Link>
           </div>
-          {s.enabled && s.attack && <AttackBanner a={s.attack} output={s.services.find((x) => x.check === "proxy_attack")?.output ?? null} />}
+          {s.enabled && s.attack && <AttackBanner a={s.attack} sourceId={s.id} blocking={blocking} admin={admin} output={s.services.find((x) => x.check === "proxy_attack")?.output ?? null} />}
           {v && (
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
               <Tile label="Requests" value={rate(now.px_requests)} />
@@ -390,6 +404,7 @@ export default function Proxies() {
   const [form, setForm] = useState<{ source?: Source } | null>(null);
   const [settings, setSettings] = useState(false);
   const [range, setRange] = useState("24h");
+  const blocking = useBlocking();
   const { data, isLoading, error } = useQuery({
     queryKey: ["proxies"], queryFn: () => api<{ sources: Source[] }>("/plugins/proxies/overview"), refetchInterval: prefs.refreshMs(30_000),
   });
@@ -408,7 +423,8 @@ export default function Proxies() {
           : isLoading || !data ? <Card><Empty>Loading…</Empty></Card>
           : !data.sources.length ? <Card><Empty>No proxy yet. {admin ? "Add your Zoraxy or Traefik." : "Ask an admin to add one."}</Empty></Card>
           : data.sources.map((s, i) => <SourceSection key={s.id} s={s} admin={admin} range={range} onEdit={() => setForm({ source: s })}
-              first={i === 0} last={i === data.sources.length - 1} />)}
+              first={i === 0} last={i === data.sources.length - 1} blocking={blocking} />)}
+        {blocking && !!data?.sources.some((s) => s.kind === "zoraxy") && <BlockingCard b={blocking} admin={admin} />}
       </Page>
       {form && <SourceForm source={form.source} onClose={() => setForm(null)} />}
       {settings && <PluginSettingsModal name="proxies" onClose={() => setSettings(false)} />}

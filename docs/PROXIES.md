@@ -44,6 +44,7 @@ NETsync shows *not checked* instead of claiming it is up. HTTP services are read
 | Server errors | share of 5xx answers since the last read: WARN 10 %, CRIT 30 %, from 20 requests on |
 | Certificates | days until the next one expires: WARN 14, CRIT 3. Expired for over 30 days counts as not in use |
 | Configuration | WARN when Traefik refuses a router or service |
+| Blocking | WARN when a router that blocks attackers can't be used, or its drop rule is missing |
 | Attack detection | WARN during an unusual flood of requests, CRIT when it is distributed, very large or does harm |
 
 Change the limits in **Threshold rules** (checks `proxy_errors`, `proxy_cert`). Notification rules have the type
@@ -71,10 +72,47 @@ sudden success looks like a flood.
 
 What it can't do:
 
-- **Stop an attack.** It tells you; blocking is the work of CrowdSec, your firewall or your provider.
+- **Stop an attack by itself.** It tells you. To block the attackers, add a MikroTik router (below).
 - **See a flood that fills the internet line.** Those packets never reach the proxy. Watch the traffic of the WAN port.
 - **Count addresses on Traefik**, which has no per-visitor numbers: there a flood is critical by its size or harm. Traefik
   needs `metrics: prometheus: {}`, otherwise there is nothing to judge.
+
+## Block attackers on a MikroTik
+
+NETsync can block the addresses of an attack on MikroTik routers (RouterOS 7.1 or newer). It adds them to the address
+list `netsync-ddos` with a timeout, so the router removes each block by itself, and one firewall rule drops everything on
+the list. NETsync never changes rules or routes.
+
+Once, in the router's terminal, with NETsync's address and a password of your own:
+
+```
+/user/group/add name=netsync policy=read,write,api,rest-api
+/user/add name=netsync group=netsync address=NETSYNC-ADDRESS/32 password="A-LONG-PASSWORD"
+/ip/firewall/raw/add chain=prerouting action=drop in-interface-list=WAN src-address-list=netsync-ddos comment="NETsync: attackers"
+```
+
+`WAN` must be your interface list for the internet side. The REST API answers on the `www-ssl` service (HTTPS), which needs
+a certificate: see [MikroTik's guide](https://manual.mikrotik.com/docs/developer-guides/rest-api). RouterOS can't limit a
+user to address lists, so this user can change other settings too: keep its `address=` limit. Then **Proxies → Blocking on
+MikroTik → Add router → Test**. The test changes nothing; it says whether the rule is there and whether the router sees
+the proxy's visitors.
+
+An address is blocked automatically, for 60 minutes, when all of this is true:
+
+- an attack is running and this address alone sends 10 requests per second or more
+- the router itself sees completed connections from it to the proxy. A proxy may believe the address a visitor writes in
+  `X-Forwarded-For`; without this check an attacker could get someone else blocked
+- it isn't protected: private addresses, the router's own networks, DNS servers and BGP peers, every device and network in
+  NETsync and IP Book, and your **Never block** list
+- no admin unblocked it in the last 24 hours, and fewer than 200 addresses are blocked
+
+The alert says how many addresses were blocked. Admins can also block an address from the attack's list, and unblock it on
+the same page. Change the numbers, or turn it off, in **Proxies → Settings**. Put offices, big customers and monitoring in
+**Never block**: many people behind one address add up.
+
+What it can't do: stop a botnet where each address sends only a little, or a flood that fills the internet line (that
+needs your provider). It blocks IPv4 only, needs connection tracking on the router, and works for Zoraxy, because Traefik
+doesn't say who its visitors are. Behind a CDN the router sees the CDN's addresses, so nothing is blocked automatically.
 
 ## TCP retransmissions
 
@@ -94,5 +132,6 @@ marked. Traefik's API has no per-visitor numbers, so Traefik proxies don't have 
 
 Zoraxy's statistics include visitors' IP addresses, the URLs they opened and their browsers. NETsync keeps only
 totals and today's 20 busiest addresses, and never stores or shows URLs or browsers. During an attack it also keeps the 10
-busiest addresses of that attack, until it is over; alerts never contain visitors' addresses. Visitor and backend addresses are
+busiest addresses of that attack, until it is over; alerts never contain visitors' addresses. Blocked
+addresses are kept 90 days. Visitor and backend addresses are
 for operators and admins (viewers see countries only), the proxy's own address for admins. Customer accounts don't see the page.

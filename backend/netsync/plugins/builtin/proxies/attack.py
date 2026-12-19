@@ -79,7 +79,7 @@ def _rate(v: float) -> str:
     return f"{v:,.0f}" if v >= 10 else f"{v:.1f}"
 
 
-def _text(ep: dict, lim: dict, bans: int) -> str:
+def _text(ep: dict, lim: dict, bans: int, blocked: int = 0) -> str:
     """No visitor addresses here: alerts and problem lists go further than the Proxies page."""
     parts = [f"{KINDS[ep['kind']]}: {_rate(ep['rps'])} requests/s"
              + (f" (normally up to {_rate(lim['normal'])})" if lim["learned"] else "")]
@@ -92,10 +92,13 @@ def _text(ep: dict, lim: dict, bans: int) -> str:
     parts += ep["harm"]
     if bans:
         parts.append(f"CrowdSec banned {bans} new address{'' if bans == 1 else 'es'} in the last 15 minutes")
+    if blocked:
+        parts.append(f"{blocked} address{'' if blocked == 1 else 'es'} blocked on the router")
     return ", ".join(parts)
 
 
-def judge(state: dict | None, s: dict, base: dict, cfg: dict, now: float, bans: int = 0) -> dict[str, Any]:
+def judge(state: dict | None, s: dict, base: dict, cfg: dict, now: float, bans: int = 0,
+          blocked: int = 0) -> dict[str, Any]:
     """One read -> {"state", "level", "output"}.
 
     s: {"rps" (None: not known this time), "err_pct", "enough", "latency", "open", "down",
@@ -134,7 +137,7 @@ def judge(state: dict | None, s: dict, base: dict, cfg: dict, now: float, bans: 
         ep |= {"hot_at": now, "rps": rps, "open": conns, "peak": max(ep["peak"], rps), "level": max(ep["level"], int(level)),
                "visitors": max(ep["visitors"], len(ips or {})), "harm": hurt,
                "ips": dict(sorted(best.items(), key=lambda x: (-x[1], x[0]))[:KEEP_IPS])}
-        ep["text"] = _text(ep, lim, bans)
+        ep["text"] = _text(ep, lim, bans, blocked)
         st["episode"] = ep
         return {"state": st, "level": ep["level"], "output": ep["text"]}
 

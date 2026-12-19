@@ -743,6 +743,39 @@ class ProxySource(Base):
     state: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+class BlockRouter(Base):
+    """A MikroTik router where the addresses of an attack are blocked (plugin proxies, blocker.py)."""
+
+    __tablename__ = "block_routers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    url: Mapped[str] = mapped_column(String(512))  # web address of the router (internal, admins only)
+    verify_tls: Mapped[bool] = mapped_column(Boolean, default=True)
+    secrets_enc: Mapped[str | None] = mapped_column(Text)  # Fernet-encrypted username and password, never returned
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = utcnow_col()
+    last_check: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(String(200))
+    info: Mapped[dict] = mapped_column(JSON, default=dict)  # version, whether the drop rule is there
+
+
+class IpBlock(Base):
+    """An address blocked on routers: until expires_at, or until an admin unblocked it."""
+
+    __tablename__ = "ip_blocks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ip: Mapped[str] = mapped_column(String(64), index=True)
+    source_id: Mapped[int | None] = mapped_column(ForeignKey("proxy_sources.id", ondelete="SET NULL"))
+    routers: Mapped[list] = mapped_column(JSON, default=list)  # names
+    rps: Mapped[float | None] = mapped_column(Float)  # requests per second when it was blocked
+    created_by: Mapped[str | None] = mapped_column(String(64))  # None = automatic
+    created_at: Mapped[datetime] = utcnow_col(index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    unblocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 # ------------------------------------------------------------------------------- IP Book (plugins/builtin/ipbook)
 
 

@@ -18,11 +18,12 @@ from sqlalchemy import func, select
 from netsync.api.deps import Session, StaffUser, device_scope, require
 from netsync.models import Device, ProxySource, Role, Service, State
 from netsync.plugins import settings as plugin_settings
-from netsync.plugins.builtin.proxies import client, logic, service
+from netsync.plugins.builtin.proxies import block_api, client, logic, service
 from netsync.probing.checkers.http import validate_url
 from netsync.probing.secrets import MASK, decrypt, encrypt, merge
 
 router = APIRouter()
+router.include_router(block_api.router)
 DEVICE_TYPE = "proxy"
 ORDER = (ProxySource.position, ProxySource.name)
 
