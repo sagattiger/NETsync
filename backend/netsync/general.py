@@ -172,7 +172,8 @@ SETTINGS = [
        "How long to wait for each SNMP answer.", min=0.5, max=30, float=True),
     _f("snmp_retries", "SNMP retries", "number", "Network", "SNMP", "Extra tries after a timeout.", min=0, max=5),
     _f("public_url", "NETsync address", "text", "Network", "Links",
-       "The address people open NETsync at; used in links inside notifications and push URLs. Empty = the server's setting.",
+       "The address people open NETsync at, with http:// or https://. Notifications (n8n, Telegram, email...), monthly "
+       "reports and push URLs link to it. Empty = NETSYNC_PUBLIC_URL of the server.",
        placeholder="https://netsync.example.com"),
 ]
 TABS = ["Branding", "Discovery", "Entities", "Alerting", "Authentication", "Network"]

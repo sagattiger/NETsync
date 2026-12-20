@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import and_, func, or_, select
 
-from netsync import notify_rules
+from netsync import general, notify_rules
 from netsync.api.collab import author_avatars, comment_out
 from netsync.api.deps import CurrentUser, Session, StaffUser, device_scope, get_device_for, require
 from netsync.api.schemas import (
@@ -271,6 +271,13 @@ async def channels(user: CurrentUser):
     return [{"name": c.name, "label": c.label, "fields": c.config_fields} for c in registry.channels.values()]
 
 
+@router.get("/notifications/link", dependencies=[require(Role.ADMIN)])
+async def notification_link():
+    """The address links in notifications start with, and whether it was set in Settings."""
+    cfg = await general.get()
+    return {"url": general.public_url(), "saved": bool((cfg.get("public_url") or "").strip())}
+
+
 @router.get("/notifications/problem-types")
 async def notification_problem_types(user: CurrentUser):
     return [{"key": k, "label": label, "checks": sorted(checks)} for k, label, checks in notify_rules.PROBLEM_TYPES]
@@ -338,8 +345,10 @@ async def test_notification(rule_id: int, session: Session):
     rule = await session.get(NotificationRule, rule_id)
     if not rule or rule.channel not in registry.channels:
         raise HTTPException(404)
+    await general.get()
     ev = AlertEvent(0, "netsync-test", "Test notification", State.OK, State.CRIT,
-                    "This is a test notification from NETsync", datetime.now(UTC), "")
+                    "This is a test notification from NETsync", datetime.now(UTC),
+                    f"{general.public_url()}/setup/notifications")
     try:
         await registry.channels[rule.channel].send(ev, rule.config)
     except Exception as e:

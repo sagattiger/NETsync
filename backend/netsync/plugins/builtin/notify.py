@@ -1,5 +1,6 @@
 """Built-in notification channels: email, Telegram, generic webhook, workflows (n8n and friends)."""
 
+import re
 from email.message import EmailMessage
 
 import aiosmtplib
@@ -10,17 +11,32 @@ from netsync.models import State
 from netsync.notify_rules import clean_url
 from netsync.plugins.base import AlertEvent, NotificationChannel
 
+FQDN = re.compile(r"(?=.*[a-z])[a-z0-9_-]+(\.[a-z0-9_-]+)*\.[a-z][a-z0-9-]*", re.I)
+
+
+def host_label(hostname: str) -> str:
+    """The name shown to people: "web01" for "web01.example.net".
+
+    WhatsApp, Telegram and mail programs turn a full host name into a link to http://<host name>, which opens nothing.
+    The link to the device is sent on its own; machine-readable fields keep the full name."""
+    return hostname.split(".")[0] if FQDN.fullmatch(hostname) else hostname
+
+
+def plain(output: str) -> str:
+    """The same apps also link "0.07/s", which looks like an address to them: write the unit out."""
+    return re.sub(r"(?<=\d)/s\b", " per second", output)
+
 
 def subject(e: AlertEvent) -> str:
-    return f"[NETsync] {State(e.new_state).name} - {e.hostname} / {e.service}"
+    return f"[NETsync] {State(e.new_state).name} - {host_label(e.hostname)} / {e.service}"
 
 
 def body(e: AlertEvent) -> str:
     return (
-        f"Device:  {e.hostname}\n"
+        f"Device:  {host_label(e.hostname)}\n"
         f"Service: {e.service}\n"
         f"State:   {State(e.old_state).name} -> {State(e.new_state).name}\n"
-        f"Output:  {e.output}\n"
+        f"Output:  {plain(e.output)}\n"
         f"Time:    {e.time:%Y-%m-%d %H:%M:%S %Z}\n"
         f"Link:    {e.url}\n"
     )
@@ -58,7 +74,7 @@ class TelegramChannel(NotificationChannel):
 
     async def send(self, event, config):
         icon = {0: "✅", 1: "⚠️", 2: "\U0001f534", 3: "❔"}[event.new_state]
-        text = f"{icon} *{subject(event)}*\n{event.output}\n{event.url}"
+        text = f"{icon} *{subject(event)}*\n{plain(event.output)}\n{event.url}"
         async with httpx.AsyncClient(timeout=10) as c:
             r = await c.post(
                 f"https://api.telegram.org/bot{config['bot_token']}/sendMessage",
@@ -102,7 +118,7 @@ async def workflow_payload(event: AlertEvent) -> dict:
     """Everything a workflow needs to route an alert without calling NETsync back."""
     from sqlalchemy import select
 
-    from netsync import __version__
+    from netsync import __version__, general
     from netsync.db import SessionLocal
     from netsync.models import Device, Service, Site
 
@@ -118,8 +134,11 @@ async def workflow_payload(event: AlertEvent) -> dict:
     recovered = event.new_state == State.OK
     kind = EVENT_NAMES[recovered] if event.old_state == State.OK or recovered else "change"
     state, prev = State(event.new_state).name, State(event.old_state).name
-    summary = f"{state} - {event.hostname} / {event.service}: {event.output}"
-    base = event.url.split("/devices/")[0]
+    # what a chat message shows: ends with the link that opens the device in NETsync
+    summary = f"{state} - {host_label(event.hostname)} / {event.service}: {plain(event.output)}"
+    if event.url:
+        summary += f"\n{event.url}"
+    base = general.public_url()
     return {
         "event": kind,  # problem | recovery | change (WARN <-> CRIT)
         "summary": summary,

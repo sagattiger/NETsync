@@ -102,6 +102,11 @@ async def record(session, probe: Probe, device: Device, result: Result, now: dat
         if not probe.upside_down:
             checks += result.checks
     events = await store_results(session, device, metrics, checks, now, components=[])
+    from netsync import general
+
+    link = f"{general.public_url()}/probes/{probe.id}"  # a probe has its own page
+    for _, ev in events:
+        ev.url = link
 
     session.add(ProbeBeat(time=now, probe_id=probe.id, state=state, response_ms=result.response_ms,
                           message=short(msg), maintenance=maintenance))
@@ -120,11 +125,8 @@ async def record(session, probe: Probe, device: Device, result: Result, now: dat
         svc = await session.scalar(select(Service).where(Service.device_id == device.id,
                                                          Service.name == STATUS_SERVICE))
         if svc:
-            from netsync import general
-
-            url = general.public_url()
             events.append((svc.id, AlertEvent(device.id, device.hostname, STATUS_SERVICE, State.CRIT, State.CRIT,
-                                              f"still down after {fails} checks: {msg}", now, f"{url}/probes/{probe.id}")))
+                                              f"still down after {fails} checks: {msg}", now, link)))
     return events
 
 

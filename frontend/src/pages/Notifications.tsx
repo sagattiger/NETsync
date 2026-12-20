@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, fmtAgo, Group } from "../api";
 import { PageHeader } from "../components/Layout";
@@ -22,6 +23,7 @@ export default function Notifications() {
   const { data: channels = [] } = useQuery({ queryKey: ["channels"], queryFn: () => api<Channel[]>("/notifications/channels") });
   const { data: types = [] } = useQuery({ queryKey: ["problem-types"], queryFn: () => api<ProblemType[]>("/notifications/problem-types") });
   const { data: groups = [] } = useQuery({ queryKey: ["groups"], queryFn: () => api<Group[]>("/groups") });
+  const { data: link } = useQuery({ queryKey: ["notification-link"], queryFn: () => api<{ url: string; saved: boolean }>("/notifications/link") });
   const refresh = () => qc.invalidateQueries({ queryKey: ["nrules"] });
 
   async function test(r: NRule) {
@@ -76,6 +78,13 @@ export default function Notifications() {
             </div>
           )}
         </Card>
+        {link && (
+          <p className="text-xs text-muted">
+            Links in notifications open <span className="text-strong break-all">{link.url}</span>
+            {!link.saved && " (the server's default, which may not open outside your network)"}.{" "}
+            <Link className="link" to="/settings/general/network">Change the NETsync address</Link>
+          </p>
+        )}
       </div>
       {editing && <RuleForm rule={editing === "new" ? null : editing} channels={channels} types={types} groups={groups}
         onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} />}

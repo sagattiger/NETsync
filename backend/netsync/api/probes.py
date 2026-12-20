@@ -149,10 +149,11 @@ async def _name_free(session, name: str, probe_id: int | None = None) -> None:
         raise HTTPException(409, "A probe with this name already exists")
 
 
-def _new_push_token(p: Probe) -> dict:
+async def _new_push_token(p: Probe) -> dict:
     """Store only the hash; the token itself is returned once."""
     token = new_push_token()
     p.push_token_hash = hash_push_token(token)
+    await general.get()  # the saved NETsync address
     return {"push_token": token, "push_url": f"{general.public_url()}/api/push/{token}"}
 
 
@@ -214,7 +215,7 @@ async def _create(session, user: User, body: ProbeIn) -> tuple[Probe, Device, di
     await session.flush()
     probe = Probe(device_id=device.id, fail_count=0)
     _apply(probe, body)
-    extra = _new_push_token(probe) if body.kind == "push" else {}
+    extra = await _new_push_token(probe) if body.kind == "push" else {}
     session.add(probe)
     await session.flush()
     return probe, device, extra
@@ -344,7 +345,7 @@ async def update_probe(probe_id: int, body: ProbeIn, session: Session, user=requ
     if (body.kind, body.target, body.port) != (p.kind, p.target, p.port) or body.config != (p.config or {}):
         p.next_run, p.fail_count = None, 0  # check the new settings right away
     _apply(p, body)
-    extra = _new_push_token(p) if body.kind == "push" and not p.push_token_hash else {}
+    extra = await _new_push_token(p) if body.kind == "push" and not p.push_token_hash else {}
     if body.kind != "push":
         p.push_token_hash = None
     d.hostname, d.sys_name, d.disabled = device_hostname(body.name), body.name, not body.enabled
@@ -361,7 +362,7 @@ async def regenerate_push_token(probe_id: int, session: Session, user=require(Ro
     p, _ = await _get(session, user, probe_id)
     if p.kind != "push":
         raise HTTPException(400, "Only push probes have a push URL")
-    extra = _new_push_token(p)
+    extra = await _new_push_token(p)
     await session.commit()
     return extra
 

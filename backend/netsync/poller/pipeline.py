@@ -148,6 +148,7 @@ async def store_results(
     events: list[tuple[int, AlertEvent]] = []
     from netsync import general
 
+    await general.get()  # the saved NETsync address, not only the one read by the last discovery
     url = general.public_url()
     for cr in checks:
         state, output = rules.evaluate(cr, device.id, group_ids)
