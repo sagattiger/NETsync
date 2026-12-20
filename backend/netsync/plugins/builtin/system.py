@@ -9,12 +9,15 @@ import time
 from netsync.models import State
 from netsync.plugins.base import CheckResult, DeviceContext, MetricSample, Module, PollResult
 from netsync.snmp import linux
-from netsync.snmp.client import text
+from netsync.snmp.client import SnmpError, SnmpTimeout, text
 from netsync.snmp.profiles import detect
 
 SYS_DESCR = "1.3.6.1.2.1.1.1.0"
 SYS_OBJECT_ID = "1.3.6.1.2.1.1.2.0"
-SYS_UPTIME = "1.3.6.1.2.1.1.3.0"
+SYS_UPTIME = "1.3.6.1.2.1.1.3.0"  # of the SNMP service on Linux: starts over when only the service restarts
+HR_UPTIME = "1.3.6.1.2.1.25.1.1.0"  # HOST-RESOURCES hrSystemUptime: of the device itself
+UPTIME_WRAP = 2**32 // 100  # both count hundredths in 32 bits and start over after 497 days
+WRAP_MARGIN = 3600
 SYS_CONTACT = "1.3.6.1.2.1.1.4.0"
 SYS_NAME = "1.3.6.1.2.1.1.5.0"
 SYS_LOCATION = "1.3.6.1.2.1.1.6.0"
@@ -147,14 +150,19 @@ class SystemModule(Module):
     async def poll(self, ctx: DeviceContext):
         # Raises SnmpTimeout when the device is unreachable -> poller marks it down.
         started = time.monotonic()
-        r = await ctx.snmp.get(SYS_UPTIME)
+        try:
+            r = await ctx.snmp.get(SYS_UPTIME, HR_UPTIME)
+        except SnmpTimeout:
+            raise
+        except SnmpError:  # SNMP v1 refuses the whole request when one value is missing
+            r = await ctx.snmp.get(SYS_UPTIME)
         response_ms = (time.monotonic() - started) * 1000
-        ticks = r.get(SYS_UPTIME) or 0
+        ticks = r.get(HR_UPTIME) or r.get(SYS_UPTIME) or 0
         uptime = int(ticks) // 100
         previous = ctx.device.uptime
         ctx.device.uptime = uptime
 
-        rebooted = previous is not None and uptime < previous
+        rebooted = previous is not None and uptime < previous < UPTIME_WRAP - WRAP_MARGIN
         return PollResult(
             metrics=[MetricSample("uptime", uptime), MetricSample("snmp_response_ms", response_ms)],
             checks=[
