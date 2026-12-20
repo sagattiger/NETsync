@@ -408,12 +408,14 @@ export default function Proxies() {
   const { data, isLoading, error } = useQuery({
     queryKey: ["proxies"], queryFn: () => api<{ sources: Source[] }>("/plugins/proxies/overview"), refetchInterval: prefs.refreshMs(30_000),
   });
+  const showBlocking = !!blocking && (admin || blocking.routers.length > 0) && !!data?.sources.some((s) => s.kind === "zoraxy");
   return (
     <>
       <PageHeader title="Proxies" sub="Zoraxy and Traefik: sites, backends, requests and certificates"
         actions={
           <div className="flex flex-wrap gap-2">
             {!!data?.sources.length && <Segmented value={range} options={[["6h", "6h"], ["24h", "24h"], ["7d", "7d"], ["30d", "30d"]]} onChange={setRange} />}
+            {showBlocking && <button className="btn" onClick={() => document.getElementById("blocking")?.scrollIntoView({ behavior: "smooth" })}>Blocking</button>}
             {admin && <button className="btn" onClick={() => setSettings(true)}>Settings</button>}
             {admin && <button className="btn btn-primary" onClick={() => setForm({})}>Add proxy</button>}
           </div>
@@ -424,7 +426,7 @@ export default function Proxies() {
           : !data.sources.length ? <Card><Empty>No proxy yet. {admin ? "Add your Zoraxy or Traefik." : "Ask an admin to add one."}</Empty></Card>
           : data.sources.map((s, i) => <SourceSection key={s.id} s={s} admin={admin} range={range} onEdit={() => setForm({ source: s })}
               first={i === 0} last={i === data.sources.length - 1} blocking={blocking} />)}
-        {blocking && !!data?.sources.some((s) => s.kind === "zoraxy") && <BlockingCard b={blocking} admin={admin} />}
+        {showBlocking && <div id="blocking" className="scroll-mt-20"><BlockingCard b={blocking} admin={admin} /></div>}
       </Page>
       {form && <SourceForm source={form.source} onClose={() => setForm(null)} />}
       {settings && <PluginSettingsModal name="proxies" onClose={() => setSettings(false)} />}

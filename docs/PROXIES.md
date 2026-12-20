@@ -93,8 +93,8 @@ Once, in the router's terminal, with NETsync's address and a password of your ow
 
 `WAN` must be your interface list for the internet side. The REST API answers on the `www-ssl` service (HTTPS), which needs
 a certificate: see [MikroTik's guide](https://manual.mikrotik.com/docs/developer-guides/rest-api). RouterOS can't limit a
-user to address lists, so this user can change other settings too: keep its `address=` limit. Then **Proxies → Blocking on
-MikroTik → Add router → Test**. The test changes nothing; it says whether the rule is there and whether the router sees
+user to address lists, so this user can change other settings too: keep its `address=` limit. Then **Proxies → Blocking →
+Add router → Test** (the button at the top goes to the card at the end of the page). The test changes nothing; it says whether the rule is there and whether the router sees
 the proxy's visitors.
 
 An address is blocked automatically, for 60 minutes, when all of this is true:
