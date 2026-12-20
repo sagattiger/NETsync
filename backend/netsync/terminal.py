@@ -199,10 +199,10 @@ async def user_gone(user: User) -> None:
 
 # --------------------------------------------------------------------------- plugin → NETsync
 
-async def _terminal_caller(request: Request, session: Session) -> RemotePlugin:
+async def _terminal_caller(request: Request) -> RemotePlugin:
     from netsync.tools.api import calling_plugin, need
 
-    p = await calling_plugin(request, session)
+    p = await calling_plugin(request)
     need(p, "terminal")
     return p
 
@@ -283,6 +283,8 @@ async def bastion_login(body: BastionIn, session: Session, p: Annotated[RemotePl
         _failures.setdefault(key, []).append(now)
         raise HTTPException(401, "Wrong user name or password")
     _failures.pop(key, None)
+    if user.totp_enabled:  # an SSH client has no place for the code: the password alone must not be a way around it
+        raise HTTPException(403, "Two-factor login is on for your account: use the terminal in NETsync")
     device = await find_device(session, user, body.target.strip())
     level = level_for(user, device)
     if level == "none":

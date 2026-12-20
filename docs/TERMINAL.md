@@ -43,7 +43,7 @@ The same plugin listens on **port 2222** of the NETsync host. Use `<NETsync user
 or its IP:
 
 ```bash
-ssh -p 2222 alice:pve002@10.128.101.112
+ssh -p 2222 alice:pve002@netsync.example.com
 ```
 
 You're asked for your **NETsync password**, then for your password on that server (the first time you choose
@@ -53,10 +53,13 @@ it, exactly like in the browser). Same account, same rights, same audit (the ses
 
 ```
 Host pve002
-    HostName 10.128.101.112
+    HostName netsync.example.com
     Port 2222
     User alice:pve002
 ```
+
+Users with two-factor login on are refused here, because an SSH client has no place for the code: they use the terminal
+in NETsync.
 
 In PuTTY or as a Muxus-only host: host = the NETsync address, port 2222, user `alice:pve002`.
 
