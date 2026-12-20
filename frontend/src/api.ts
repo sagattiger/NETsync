@@ -40,6 +40,7 @@ export interface Service {
 export interface SyslogMsg {
   id: number; time: string; device_id: number | null; source_ip: string; facility: number;
   severity: number; hostname: string | null; program: string | null; message: string;
+  device_name?: string | null;
   ai?: { job_id: number; status: AIJobStatus } | null;
 }
 

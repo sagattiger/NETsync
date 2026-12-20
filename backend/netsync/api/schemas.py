@@ -304,5 +304,6 @@ class SyslogOut(ORM):
     severity: int
     hostname: str | None
     program: str | None
+    device_name: str | None = None  # its name in NETsync
     message: str
     ai: dict | None = None
