@@ -21,6 +21,7 @@ import Maintenance from "./pages/Maintenance";
 import Probes from "./pages/Probes";
 import ProbePage from "./pages/ProbePage";
 import CrowdSec from "./pages/CrowdSec";
+import Backups from "./pages/Backups";
 import Proxies from "./pages/Proxies";
 import IpBook from "./pages/ipbook/IpBook";
 import Dashboards from "./pages/dashboards/Dashboards";
@@ -44,6 +45,7 @@ export const pageRoutes = (
     <Route path="/probes" element={<Probes />} />
     <Route path="/probes/:id" element={<ProbePage />} />
     <Route path="/crowdsec" element={<CrowdSec />} />
+    <Route path="/backups" element={<Backups />} />
     <Route path="/proxies" element={<Proxies />} />
     <Route path="/topology" element={<Suspense fallback={null}><Topology /></Suspense>} />
     <Route path="/topology/map" element={<Suspense fallback={null}><TopologyMap /></Suspense>} />

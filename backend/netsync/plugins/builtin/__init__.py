@@ -1,19 +1,19 @@
 from netsync import general, housekeeping, probes, reports
-from netsync.tools import builtin as tool_builtin
-from netsync.tools.remote import RemotePluginService
 from netsync.plugins.base import Plugin
-from netsync.plugins.builtin import ai, crowdsec, ipbook, latency, proxies, topology
+from netsync.plugins.builtin import ai, backups, crowdsec, ipbook, latency, proxies, topology
+from netsync.plugins.builtin.diskio import DiskIoModule
+from netsync.plugins.builtin.docker import DockerModule
 from netsync.plugins.builtin.host_resources import HostResourcesModule
 from netsync.plugins.builtin.interfaces import InterfacesModule
 from netsync.plugins.builtin.netstats import NetstatsModule
-from netsync.plugins.builtin.proxmox import ProxmoxGuestsModule
 from netsync.plugins.builtin.notify import EmailChannel, TelegramChannel, WebhookChannel, WorkflowChannel
-from netsync.plugins.builtin.diskio import DiskIoModule
-from netsync.plugins.builtin.docker import DockerModule
+from netsync.plugins.builtin.proxmox import ProxmoxGuestsModule
 from netsync.plugins.builtin.sensors import SensorsModule
 from netsync.plugins.builtin.syslog import SyslogService
 from netsync.plugins.builtin.system import SystemModule
 from netsync.plugins.builtin.ucd import UcdModule
+from netsync.tools import builtin as tool_builtin
+from netsync.tools.remote import RemotePluginService
 
 BUILTIN_PLUGINS = [
     Plugin(
@@ -42,6 +42,7 @@ BUILTIN_PLUGINS = [
     latency.plugin,
     probes.plugin,
     crowdsec.plugin,
+    backups.plugin,
     proxies.plugin,
     topology.plugin,
     ipbook.plugin,

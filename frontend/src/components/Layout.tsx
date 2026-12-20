@@ -120,7 +120,7 @@ function Sidebar({ me, collapsed, onToggle, onNavigate, mobile }: {
     { to: "/devices", label: "Devices", icon: "server" },
     ...(staff ? [{ to: "/topology", label: "Topology", icon: "network" }] : []),
     { to: "/probes", label: "Probes", icon: "pulse" },
-    ...(staff ? [{ to: "/proxies", label: "Proxies", icon: "globe" }, { to: "/crowdsec", label: "CrowdSec", icon: "shield" }, { to: "/ipbook", label: "IP Book", icon: "network" }] : []),
+    ...(staff ? [{ to: "/proxies", label: "Proxies", icon: "globe" }, { to: "/crowdsec", label: "CrowdSec", icon: "shield" }, { to: "/backups", label: "Backups", icon: "archive" }, { to: "/ipbook", label: "IP Book", icon: "network" }] : []),
     { to: "/syslog", label: "Syslog", icon: "list" },
     ...(staff ? [{ to: "/maintenance", label: "Maintenance", icon: "pause" }] : []),
     ...(staff && terminal?.available ? [{ to: "/terminal", label: "Terminal", icon: "terminal" }] : []),

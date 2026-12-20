@@ -747,6 +747,31 @@ class ProxySource(Base):
     state: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+class BackupGuest(Base):
+    """The backup status of one Proxmox guest, from the last read of the cluster API (plugin backups).
+
+    Rewritten on every read; a guest gone from the cluster is removed. The "Backup" service with the alert lives on
+    the guest's own device, or on its Proxmox host's device when NETsync does not monitor the guest."""
+
+    __tablename__ = "backup_guests"
+
+    vmid: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(128))
+    type: Mapped[str] = mapped_column(String(8))  # qemu | lxc
+    node: Mapped[str | None] = mapped_column(String(64))
+    status: Mapped[str | None] = mapped_column(String(16))  # running | stopped ...
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"))  # the guest
+    host_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"))  # its Proxmox host
+    jobs: Mapped[list] = mapped_column(JSON, default=list)  # [{id, storage, schedule, comment, next_run}]
+    locations: Mapped[list] = mapped_column(JSON, default=list)  # [{storage, count, newest, size, verify}]
+    state: Mapped[int | None] = mapped_column(SmallInteger)
+    output: Mapped[str] = mapped_column(Text, default="")
+    watched: Mapped[bool] = mapped_column(Boolean, default=True)
+    reason: Mapped[str | None] = mapped_column(String(16))  # why not watched: skip | vmid | stopped
+    age_h: Mapped[float | None] = mapped_column(Float)
+    updated: Mapped[datetime] = utcnow_col()
+
+
 class BlockRouter(Base):
     """A MikroTik router where the addresses of an attack are blocked (plugin proxies, blocker.py)."""
 
