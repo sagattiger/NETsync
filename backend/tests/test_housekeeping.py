@@ -59,3 +59,52 @@ def test_refresh_windows_start_on_bucket_boundaries():
     # local times are converted to UTC first (the rollups bucket in UTC)
     brt = datetime(2026, 10, 19, 22, 0, tzinfo=timezone(timedelta(hours=-3)))
     assert align(brt, timedelta(days=1)) == datetime(2026, 10, 20, tzinfo=UTC)
+
+
+class FakeSession:
+    """Answers purge()'s lookups and records each statement with the transaction it ran in."""
+
+    def __init__(self, devices, components):
+        self.devices, self.components = devices, components
+        self.ran, self.tx = [], 0
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        return False
+
+    async def execute(self, sql, params=None):
+        sql = str(sql)
+        self.ran.append((self.tx, sql))
+        rows = []
+        if sql.startswith("SELECT id FROM deleted_devices"):
+            rows = [(i,) for i in self.devices]
+        elif sql.startswith("SELECT id FROM components"):
+            rows = [(i,) for i in self.components]
+        return FakeResult(rows)
+
+    async def commit(self):
+        self.tx += 1
+
+
+class FakeResult(list):
+    rowcount = 1
+
+    def first(self):
+        return None
+
+
+async def test_deleting_readings_lifts_the_decompression_limit(monkeypatch):
+    """Old readings are compressed, and TimescaleDB refuses to delete over 100,000 of them at once by default.
+    SET LOCAL ends with its transaction, so each one that deletes readings needs its own."""
+    from netsync import housekeeping
+
+    s = FakeSession(devices=[1], components=[7, 8])
+    monkeypatch.setattr(housekeeping, "SessionLocal", lambda: s)
+    await housekeeping.purge(DEFAULTS)
+    deletes = [(i, tx) for i, (tx, sql) in enumerate(s.ran) if sql.startswith("DELETE FROM metrics ")]
+    assert len({tx for _, tx in deletes}) == 2  # deleted devices, removed components
+    for i, tx in deletes:
+        assert any(t == tx and "SET LOCAL timescaledb.max_tuples_decompressed_per_dml_transaction = 0" in sql
+                   for t, sql in s.ran[:i])

@@ -225,6 +225,11 @@ async def _mat_table(session, view: str) -> str | None:
     return f'"{row[0]}"."{row[1]}"' if row else None
 
 
+# Older readings are compressed, and TimescaleDB stops a delete that unpacks over 100,000 of them, which is
+# less than a few removed ports hold. SET LOCAL lifts that for one transaction: use it in each that deletes readings.
+NO_DECOMPRESSION_LIMIT = "SET LOCAL timescaledb.max_tuples_decompressed_per_dml_transaction = 0"
+
+
 async def purge(cfg: dict[str, Any]) -> dict[str, int]:
     """Delete what is no longer referenced or is past its time. Returns rows removed per item."""
     out: dict[str, int] = {}
@@ -239,6 +244,7 @@ async def purge(cfg: dict[str, Any]) -> dict[str, int]:
         if gone:
             ids = {"ids": list(gone)}
             n = 0
+            await s.execute(text(NO_DECOMPRESSION_LIMIT))
             for table in ("metrics", "syslog_messages", "state_changes"):
                 n += (await s.execute(text(f"DELETE FROM {table} WHERE device_id = ANY(:ids)"), ids)).rowcount or 0
             for view in ("metrics_hourly", "metrics_daily"):
@@ -257,6 +263,7 @@ async def purge(cfg: dict[str, Any]) -> dict[str, int]:
             "SELECT id FROM components WHERE deleted AND (last_seen IS NULL OR last_seen < :c)"), {"c": cutoff})]
         if comps:
             ids = {"ids": comps}
+            await s.execute(text(NO_DECOMPRESSION_LIMIT))
             n = (await s.execute(text("DELETE FROM metrics WHERE component_id = ANY(:ids)"), ids)).rowcount or 0
             await s.execute(text("UPDATE services SET component_id = NULL WHERE component_id = ANY(:ids)"), ids)
             n += (await s.execute(text("DELETE FROM components WHERE id = ANY(:ids)"), ids)).rowcount or 0
