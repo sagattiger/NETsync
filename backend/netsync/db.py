@@ -120,6 +120,13 @@ ADDED_COLUMNS = {
         "report_monthly BOOLEAN NOT NULL DEFAULT false",
         "report_to TEXT",
     ],
+    "services": [
+        "pending_state SMALLINT",
+        "pending_count SMALLINT NOT NULL DEFAULT 0",
+    ],
+    "threshold_rules": [
+        "confirm_checks SMALLINT",
+    ],
     "downtimes": [
         "batch VARCHAR(32)",
         "notify BOOLEAN NOT NULL DEFAULT false",

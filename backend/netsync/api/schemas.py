@@ -218,6 +218,7 @@ class RuleIn(BaseModel):
     crit: float | None = None
     direction: str = Field("above", pattern="^(above|below)$")
     params: dict[str, Any] = {}
+    confirm_checks: int | None = Field(None, ge=1, le=10)  # None = Settings -> Alerting
     priority: int = 100
     enabled: bool = True
 

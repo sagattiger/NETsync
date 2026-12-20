@@ -7,10 +7,19 @@ from datetime import UTC, datetime
 from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from netsync.models import Component, Device, Metric, Service, State, StateChange, device_group_members
+from netsync.models import (
+    VIRTUAL_DEVICE_TYPES,
+    Component,
+    Device,
+    Metric,
+    Service,
+    State,
+    StateChange,
+    device_group_members,
+)
 from netsync.plugins.base import AlertEvent, CheckResult, DeviceContext, MetricSample
 from netsync.plugins.registry import registry
-from netsync.rules.engine import get_ruleset
+from netsync.rules.engine import confirm, get_ruleset
 from netsync.snmp.client import SnmpClient, SnmpError
 from netsync.snmp.linux import host_hardware
 
@@ -148,8 +157,12 @@ async def store_results(
     events: list[tuple[int, AlertEvent]] = []
     from netsync import general
 
-    await general.get()  # the saved NETsync address, not only the one read by the last discovery
+    cfg = await general.get()  # also the saved NETsync address, not only the one read by the last discovery
     url = general.public_url()
+    # probes, proxies, CrowdSec and IP Book decide themselves when a problem is real (retries, attack logic)
+    real = device.device_type not in VIRTUAL_DEVICE_TYPES
+    need_default = int(cfg.get("alert_confirm_checks") or 1) if real else 1
+    crit_now = bool(cfg.get("alert_crit_now", True))
     for cr in checks:
         state, output = rules.evaluate(cr, device.id, group_ids)
         svc = services.get(cr.name)
@@ -169,7 +182,10 @@ async def store_results(
             if lv.direction != "above":
                 svc.perf["direction"] = lv.direction
         svc.last_check = now
-        if old != state:
+        need = (rules.confirm_checks(cr.check, device.id, group_ids, cr.name) or need_default) if real else 1
+        change, svc.pending_state, svc.pending_count = confirm(old, state, svc.pending_state, svc.pending_count or 0,
+                                                               need, crit_now)
+        if change:
             svc.state = state
             svc.last_change = now
             if state == State.OK:

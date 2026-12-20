@@ -267,6 +267,9 @@ class Service(Base):
     acknowledged: Mapped[bool] = mapped_column(Boolean, default=False)
     ack_comment: Mapped[str | None] = mapped_column(Text)
     ack_by: Mapped[str | None] = mapped_column(String(64))
+    # a new state seen fewer times in a row than needed to count (Settings -> Alerting): not shown, not alerted yet
+    pending_state: Mapped[int | None] = mapped_column(SmallInteger)
+    pending_count: Mapped[int] = mapped_column(SmallInteger, default=0)
 
 
 # --------------------------------------------------------------------------- time series
@@ -501,6 +504,7 @@ class ThresholdRule(Base):
     crit: Mapped[float | None] = mapped_column(Float)
     direction: Mapped[str] = mapped_column(String(8), default="above")  # above | below
     params: Mapped[dict] = mapped_column(JSON, default=dict)  # check specific options
+    confirm_checks: Mapped[int | None] = mapped_column(SmallInteger)  # checks in a row before a change counts; None = setting
     priority: Mapped[int] = mapped_column(Integer, default=100)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
 

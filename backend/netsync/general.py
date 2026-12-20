@@ -158,6 +158,11 @@ SETTINGS = [
        "Ports, disks, sensors and so on that a device stops reporting are removed after this many discoveries in a row.",
        min=1, max=10),
     # ---- Alerting
+    _f("alert_confirm_checks", "Alert after (checks in a row)", "number", "Alerting", "When a problem counts",
+       "A problem, or its end, counts only after this many checks in a row, so a short spike gives no alert. "
+       "1 = at once. A threshold rule can set its own number. Probes use their own retries.", min=1, max=10),
+    _f("alert_crit_now", "Critical problems alert at once", "bool", "Alerting", "When a problem counts",
+       "A device down or a value past its critical limit does not wait for the checks above."),
     _f("alert_skip_acknowledged", "No notifications for acknowledged problems", "bool", "Alerting", "Notifications",
        "An acknowledged problem that changes state (WARN ↔ CRIT) stays quiet; its recovery is still sent."),
     _f("alert_skip_downtime", "No notifications during scheduled downtime", "bool", "Alerting", "Notifications"),
@@ -205,7 +210,7 @@ DEFAULTS = {
     "autodiscovery_block_platform": "Cisco IP Phone",
     "autodiscovery_block_platform_regex": "\n".join([r"/^Not received$/", r"/^SIP\-CP\d+/"]),
     "ports_monitor_up_only": True, "entity_missing_discoveries": 2,
-    "alert_skip_acknowledged": True, "alert_skip_downtime": True,
+    "alert_confirm_checks": 2, "alert_crit_now": True, "alert_skip_acknowledged": True, "alert_skip_downtime": True,
     "session_hours": 12, "login_lockout_attempts": 5, "login_lockout_minutes": 15,
     "snmp_timeout": 2.0, "snmp_retries": 1, "public_url": "",
 }

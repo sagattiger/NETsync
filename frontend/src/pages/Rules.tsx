@@ -6,13 +6,15 @@ import { Card, Empty, Modal } from "../components/ui";
 
 interface Rule {
   id: number; name: string; check: string; device_group_id: number | null; device_id: number | null;
-  item_regex: string | null; warn: number | null; crit: number | null; direction: string; priority: number; enabled: boolean;
+  item_regex: string | null; warn: number | null; crit: number | null; direction: string; confirm_checks?: number | null; priority: number; enabled: boolean;
 }
 
 const CHECKS: [string, string][] = [
   ["cpu_util", "CPU utilization (%)"], ["mem_used", "Memory used (%)"], ["storage_used", "Filesystem used (%)"],
   ["if", "Interface utilization (%)"], ["ping_rtt", "Ping RTT (ms)"], ["ping_loss", "Ping packet loss (%)"],
   ["probe_response", "Probe response time (ms)"], ["tls_days_left", "Certificate days left (below)"],
+  ["tcp_retrans", "TCP retransmits (%)"], ["udp_errors", "UDP receive errors (per second)"], ["temperature", "Temperature (°C)"],
+  ["proxy_errors", "Proxy 5xx answers (%)"], ["proxy_cert", "Proxy certificate days left (below)"],
 ];
 
 export default function Rules() {
@@ -46,7 +48,7 @@ export default function Rules() {
         <Card title="Rules">
           {!rules.length ? <Empty>No custom rules - defaults are used</Empty> : (
             <table className="tbl">
-              <thead><tr><th>Prio</th><th>Name</th><th>Check</th><th>Group</th><th>Item regex</th><th>Warn</th><th>Crit</th><th></th></tr></thead>
+              <thead><tr><th>Prio</th><th>Name</th><th>Check</th><th>Group</th><th>Item regex</th><th>Warn</th><th>Crit</th><th title="Checks in a row before a problem counts">Alert after</th><th></th></tr></thead>
               <tbody>
                 {rules.map((r) => (
                   <tr key={r.id} className={r.enabled ? "" : "opacity-50"}>
@@ -54,6 +56,7 @@ export default function Rules() {
                     <td>{groupName(r.device_group_id)}</td><td className="font-mono text-xs">{r.item_regex ?? "*"}</td>
                     <td className="text-warn">{r.direction === "below" ? "≤" : "≥"} {r.warn ?? "-"}</td>
                     <td className="text-crit">{r.direction === "below" ? "≤" : "≥"} {r.crit ?? "-"}</td>
+                    <td className="text-xs">{r.confirm_checks ? `${r.confirm_checks} checks` : <span className="text-muted">setting</span>}</td>
                     <td className="text-right whitespace-nowrap">
                       {isAdmin && <>
                         <button className="text-xs text-muted hover:text-accent mr-3" onClick={() => setEditing(r)}>Edit</button>
@@ -85,6 +88,7 @@ export default function Rules() {
             <div><label className="label">Check</label>
               <select className="input w-full" value={editing.check} onChange={(e) => setEditing({ ...editing, check: e.target.value })}>
                 {CHECKS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                {editing.check && !CHECKS.some(([k]) => k === editing.check) && <option value={editing.check}>{editing.check}</option>}
               </select></div>
             <div><label className="label">Device group</label>
               <select className="input w-full" value={editing.device_group_id ?? ""} onChange={(e) => setEditing({ ...editing, device_group_id: e.target.value ? +e.target.value : null })}>
@@ -102,6 +106,10 @@ export default function Rules() {
               <select className="input w-full" value={editing.direction ?? "above"} onChange={(e) => setEditing({ ...editing, direction: e.target.value })}>
                 <option value="above">value above limit</option><option value="below">value below limit</option>
               </select></div>
+            <div className="col-span-2"><label className="label" htmlFor="rule-confirm">Alert after (checks in a row)</label>
+              <input id="rule-confirm" className="input w-full" type="number" min={1} max={10} placeholder="Empty = Settings → General → Alerting"
+                value={editing.confirm_checks ?? ""} onChange={(e) => setEditing({ ...editing, confirm_checks: e.target.value === "" ? null : +e.target.value })} />
+              <div className="text-xs text-muted mt-1">A problem, or its end, counts only after this many checks in a row. 1 = at once.</div></div>
             <div><label className="label">Priority</label>
               <input className="input w-full" type="number" value={editing.priority ?? 100} onChange={(e) => setEditing({ ...editing, priority: +e.target.value })} /></div>
           </div>

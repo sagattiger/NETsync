@@ -246,7 +246,7 @@ const GENERAL_TABS: { slug: string; label: string; icon: string; tab?: string; s
   { slug: "branding", label: "Branding", icon: "palette", tab: "Branding", sub: "Logo, colour, name and the default time format." },
   { slug: "discovery", label: "Discovery", icon: "search", tab: "Discovery", sub: "What discovery collects, what it ignores, and finding new devices." },
   { slug: "entities", label: "Entities", icon: "list", tab: "Entities", sub: "How ports, disks, sensors and the rest are kept once found." },
-  { slug: "alerting", label: "Alerting", icon: "bell", tab: "Alerting", sub: "When notifications are held back. Who gets them is set in Notifications." },
+  { slug: "alerting", label: "Alerting", icon: "bell", tab: "Alerting", sub: "When a problem counts, and when notifications are held back. Who gets them is set in Notifications." },
   { slug: "authentication", label: "Authentication", icon: "lock", tab: "Authentication", sub: "Sign-in sessions and protection against password guessing." },
   { slug: "network", label: "Network", icon: "globe", tab: "Network", sub: "SNMP timing and the address NETsync is reached at." },
   { slug: "housekeeping", label: "Housekeeping", icon: "list" },
