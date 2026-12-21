@@ -202,3 +202,24 @@ These are hints on the map; they don't raise problems or send notifications.
 **Privacy:** only MET Norway is told where your sites are, rounded to 2 decimals (about 1 km). The NETsync server asks for
 the data and keeps it in Redis; the NASA pictures are loaded by each browser. MET Norway asks for a contact: you can set
 one in Settings → Plugins → Topology.
+
+## Alerts for sites
+
+Settings → Plugins → Topology → **Alerts for sites** (needs *Weather on the map*). Every site with a position gets a
+virtual device **"&lt;site&gt; (site)"** with seven services, checked every 10 minutes from the same data as the map
+(`netsync/plugins/builtin/topology/site_alerts.py`):
+
+| Service | From |
+|---|---|
+| Power | all the site's monitored devices unreachable (power cut or lost uplink), or an INMET warning that mentions power cuts |
+| Rain and snow | MET Norway forecast, next 12 h: 7 / 15 / 30 mm/h (levels 1 / 2 / 3) |
+| Wind | forecast wind 45 / 62 / 90 km/h, or a GDACS cyclone nearby |
+| Thunderstorms | thunder in the forecast (level 1) |
+| Weather warning | INMET warnings covering the site (potential danger / danger / great danger = 1 / 2 / 3) |
+| Fire nearby | INPE fires within 25 km in the last 3 h (10 / 3 km = levels 2 / 3), GDACS wildfires |
+| Flood | GDACS floods within 100 km |
+
+Level 3 is CRIT; levels from **Alert from** up (default orange, level 2) are WARN; lower ones stay OK with their
+text. Problems, notifications (problem type *Sites: power, weather, fires, floods*), downtimes and acknowledgements
+work as for any other service. There is no free real-time feed of power cuts in Brazil, so a power cut is seen
+through the site's own devices going dark or an official warning. Turning the setting off removes the site entries.

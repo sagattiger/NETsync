@@ -20,6 +20,8 @@ PROBLEM_TYPES: list[tuple[str, str, set[str]]] = [
     ("proxy", "Reverse proxies (Zoraxy, Traefik)",
      {"proxy_api", "proxy_site", "proxy_errors", "proxy_cert", "proxy_config"}),
     ("attack", "Attacks (floods, DDoS)", {"proxy_attack", "proxy_block"}),
+    ("site", "Sites: power, weather, fires, floods",
+     {"site_power", "site_rain", "site_wind", "site_storm", "site_warning", "site_fire", "site_flood"}),
     ("ipbook", "IP Book addresses (alert when down)", {"ipbook_ping"}),
     ("other", "Other checks", set()),
 ]

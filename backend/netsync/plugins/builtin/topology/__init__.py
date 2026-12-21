@@ -6,6 +6,7 @@ page; admins' edits are stored in topo_nodes and topo_links.
 
 from netsync.plugins.base import Plugin
 from netsync.plugins.builtin.topology.neighbors import NeighborsModule
+from netsync.plugins.builtin.topology.site_alerts import SiteAlertsService
 
 
 def _router():
@@ -47,8 +48,19 @@ plugin = Plugin(
         {"key": "weather_contact", "label": "Contact for the weather service", "type": "text",
          "help": "Optional: your website or a company email. MET Norway asks for one, so it can warn you instead of "
                  "blocking you if something goes wrong. Sent with each forecast request."},
+        {"key": "weather_alerts", "label": "Alerts for sites", "type": "bool",
+         "help": "Problems and notifications for what can hurt a site: power cuts (all its devices unreachable, or a "
+                 "warning of power cuts), heavy rain, wind, thunderstorms, official warnings, fires and floods. Needs "
+                 "Weather on the map. Each site with a position gets a '<site> (site)' entry with these services."},
+        {"key": "weather_alert_level", "label": "Alert from", "type": "select",
+         "options": [["1", "Yellow (level 1): moderate rain, thunderstorms, potential danger"],
+                     ["2", "Orange (level 2): heavy rain, strong wind, danger"],
+                     ["3", "Red (level 3) only: very heavy rain, great danger, power cut"]],
+         "help": "Red is always critical; the levels from this one up are warnings."},
     ],
-    defaults={"auto_discovery": False, "weather": False, "weather_contact": ""},
+    defaults={"auto_discovery": False, "weather": False, "weather_contact": "", "weather_alerts": False,
+              "weather_alert_level": "2"},
+    services=[SiteAlertsService()],
     hooks={"settings_saved": [_rediscover]},
     router=_router(),
     builtin=True,

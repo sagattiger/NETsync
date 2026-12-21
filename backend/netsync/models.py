@@ -676,7 +676,7 @@ class TerminalSession(Base):
     bytes_out: Mapped[int | None] = mapped_column(BigInteger)
 
 
-VIRTUAL_DEVICE_TYPES = ("probe", "crowdsec", "ipbook", "proxy")  # devices that are never SNMP polled, pinged or listed as devices
+VIRTUAL_DEVICE_TYPES = ("probe", "crowdsec", "ipbook", "proxy", "site")  # devices that are never SNMP polled, pinged or listed as devices
 
 
 def real_device():
