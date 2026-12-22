@@ -37,12 +37,10 @@ function MonthBars({ months }: { months: [string, number, number][] }) {
     <div className="flex items-end gap-1.5 h-20" role="img"
       aria-label={months.map(([m, n, a]) => `${m}: ${n} addresses blocked, ${a} attacks mitigated`).join(", ")}>
       {months.map(([m, n, a]) => (
-        <div key={m} className="flex-1 flex flex-col items-center gap-1 min-w-0"
+        <div key={m} className="flex-1 flex flex-col items-center justify-end gap-1 min-w-0 h-full"
           title={`${m}: ${n.toLocaleString()} addresses blocked, ${a.toLocaleString()} attacks mitigated`}>
-          <div className="w-full flex-1 flex items-end">
-            <div className={`w-full rounded-t-[4px] ${n ? "bg-gradient-to-t from-ns-orange to-ns-amber" : "bg-ns-track"}`}
-              style={{ height: `${n ? Math.max(6, (n / max) * 100) : 6}%` }} />
-          </div>
+          <div className={`w-full rounded-t-[4px] ${n ? "bg-gradient-to-t from-ns-orange to-ns-amber" : "bg-ns-track"}`}
+            style={{ height: n ? Math.max(6, Math.round((n / max) * 60)) : 4 }} />
           <span className="text-[10px] text-faint">{label(m)}</span>
         </div>
       ))}

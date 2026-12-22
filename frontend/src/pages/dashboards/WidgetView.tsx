@@ -132,6 +132,7 @@ const MAP_HEIGHTS = { compact: 300, normal: 420, tall: 560, xl: 720 };
 
 /** Chart height for a widget: "normal" keeps today's look (taller for full-width widgets). */
 export function chartHeight(w: Widget): number {
+  if (w.h) return Math.max(48, w.h - (w.compact ? 120 : 72)); // a dragged box height: the chart fills it
   if (w.height === "compact") return w.compact ? 64 : HEIGHTS.compact;
   if (w.height === "tall" || w.height === "xl") return w.compact ? 160 : HEIGHTS.tall;
   if (w.compact) return 90;
@@ -349,7 +350,7 @@ export function WidgetBody({ w, range }: { w: Widget; range: string }) {
   if (w.type === "insights") return <InsightsWidget />;
   if (w.type === "problem_counts") return <ProblemCountersWidget />;
   if (w.type === "map") {
-    return <WorldMap height={MAP_HEIGHTS[w.height ?? "normal"]} center={w.center} zoom={w.zoom} style={w.map_style} hideSites={w.hide_sites} />;
+    return <WorldMap height={w.h ? Math.max(160, w.h - 58) : MAP_HEIGHTS[w.height ?? "normal"]} center={w.center} zoom={w.zoom} style={w.map_style} hideSites={w.hide_sites} />;
   }
   if (w.type === "uptime") return w.probe_id ? <UptimeWidget w={w} probe={probes.find((p) => p.id === w.probe_id)} /> : <Empty>Pick a probe</Empty>;
   if (w.type === "kpi") return <KpiWidget w={w} range={range} probe={probes.find((p) => p.id === w.probe_id)} />;

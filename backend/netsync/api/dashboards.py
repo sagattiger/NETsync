@@ -22,7 +22,7 @@ HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 LABEL_KEY = re.compile(r"^[A-Za-z0-9_. -]{1,32}$")
 DI_LOGO = re.compile(r"^di:[a-z0-9]+(?:-[a-z0-9]+)*(?:\.(?:svg|png|webp))?$")
 # Optional appearance fields: left out of the stored widget when unset, so old widgets serialize as before.
-OPTIONAL = ("probe_id", "colors", "labels", "logo", "cols", "height", "compact",
+OPTIONAL = ("probe_id", "colors", "labels", "logo", "cols", "height", "h", "compact",
             # UI kit widgets (kpi, gauge, rings, donut, bars) and the graph style
             "style", "metric", "stat", "window", "caption", "min", "max", "warn", "crit", "items", "count",
             "limit", "probe_ids", "crowdsec_ids", "center", "zoom", "map_style", "hide_sites")
@@ -89,6 +89,7 @@ class Widget(BaseModel):
     logo: str | None = None  # "di:google" or https://...
     cols: Literal[3, 4, 6, 8, 12] | None = None  # width on a 12-column grid; missing -> from size
     height: Literal["compact", "normal", "tall", "xl"] | None = None
+    h: int | None = Field(None, ge=100, le=1600)  # box height in pixels, dragged in edit mode; missing = fits its content
     # map: where it looks, how it looks
     center: list[float] | None = Field(None, min_length=2, max_length=2)  # [lon, lat]
     zoom: float | None = Field(None, ge=0.5, le=40)

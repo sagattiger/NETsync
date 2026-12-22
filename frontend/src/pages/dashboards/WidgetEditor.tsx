@@ -469,7 +469,7 @@ export default function WidgetEditor({ initial, isPublic, onSave, onClose }: {
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
                   <label className="label">Height</label>
-                  <Segmented value={w.height ?? "normal"} onChange={(height) => set({ height: height === "normal" ? null : height })}
+                  <Segmented value={w.height ?? "normal"} onChange={(height) => set({ height: height === "normal" ? null : height, h: null })}
                     options={[["compact", "Compact"], ["normal", "Normal"], ["tall", "Tall"], ...(w.type === "map" ? [["xl", "Extra tall"] as [string, string]] : [])] as any} />
                 </div>
                 {w.type === "graph" && (

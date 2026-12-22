@@ -96,6 +96,8 @@ export interface Widget {
   logo?: string | null; // "di:<slug>" (Dashboard Icons) or https://
   cols?: WidgetCols | null;
   height?: "compact" | "normal" | "tall" | "xl" | null;
+  /** box height in pixels (dragged in edit mode); missing = fits its content */
+  h?: number | null;
   // map
   center?: [number, number] | null;
   zoom?: number | null;

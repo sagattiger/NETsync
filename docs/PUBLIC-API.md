@@ -43,7 +43,8 @@ Public dashboards show a green **public** badge in the dashboard list.
 
 Each widget also has an **Appearance** section in the editor: a logo (search Dashboard Icons or paste an
 `https://` image URL), a colour and a short label per series (e.g. Rx / Tx), the width (¼, ⅓, ½, ⅔ or full,
-also by dragging the widget's right edge), the height (compact / normal / tall) and a **Compact** switch
+also by dragging the widget's right edge), the height (compact / normal / tall, or any height by dragging the bottom
+edge or the corner in edit mode; double-click it to fit the content again) and a **Compact** switch
 (logo, title, current value and a small chart only). All of it is optional; widgets without it look and
 serialize exactly as before.
 
@@ -128,6 +129,8 @@ Field notes:
   - `cols`: width on a 12-column grid, one of `3`, `4`, `6`, `8`, `12`. When missing, derive it from `size`:
     `s` = 4, `m` = 6, `l` = 12.
   - `height`: `compact`, `normal` or `tall`. Missing means `normal`.
+  - `h`: the box height in pixels (100–1600) when an admin dragged it; the content scrolls inside. Missing means the
+    box fits its content. Boxes in one row keep their own heights.
   - `compact`: `true` asks for a minimal rendering: logo, title, current value(s) and a small chart without
     legend or axis labels.
   - `logo`: `{ "src", "alt" }`. `src` is always `https://` (a Dashboard Icons CDN file or an admin-supplied

@@ -207,3 +207,18 @@ def test_new_widgets_never_leak_private_fields(kit):
 def test_single_new_widget(kit):
     payload = build(kit, only="g")
     assert [w["id"] for w in payload["widgets"]] == ["g"]
+
+
+def test_dragged_box_height_is_kept_and_bounded():
+    import pytest
+    from pydantic import ValidationError
+
+    from netsync.api.dashboards import Widget, dump_widget
+    from netsync.api.public import appearance
+
+    w = Widget(id="g", type="graph", h=420)
+    assert dump_widget(w)["h"] == 420 and "h" not in dump_widget(Widget(id="g2", type="graph"))
+    assert appearance(dump_widget(w))["h"] == 420
+    for bad in (40, 5000):
+        with pytest.raises(ValidationError):
+            Widget(id="g", type="graph", h=bad)

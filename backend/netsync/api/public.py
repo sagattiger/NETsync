@@ -195,6 +195,8 @@ def appearance(w: dict) -> dict[str, Any]:
         out["cols"] = w["cols"]
     if w.get("height") in ("compact", "normal", "tall"):
         out["height"] = w["height"]
+    if isinstance(w.get("h"), int) and 100 <= w["h"] <= 1600:
+        out["h"] = w["h"]
     if w.get("compact"):
         out["compact"] = True
     if w.get("logo") and (src := logo_src(w["logo"])):

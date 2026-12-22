@@ -52,6 +52,49 @@ function ResizeHandle({ cols, onResize }: { cols: WidgetCols; onResize: (c: Widg
   );
 }
 
+const H_MIN = 100, H_MAX = 1600, H_STEP = 10;
+
+/** Drag the bottom edge (or the corner, for both) to set the box height; double-click it to fit the content again. */
+function HeightHandle({ corner, cols, onResize, onHeight }: {
+  corner?: boolean; cols: WidgetCols; onResize: (c: WidgetCols) => void; onHeight: (h: number | null) => void;
+}) {
+  function start(e: React.PointerEvent<HTMLDivElement>) {
+    const card = e.currentTarget.closest("section");
+    const grid = card?.parentElement;
+    if (!card || !grid) return;
+    e.preventDefault();
+    const h0 = card.getBoundingClientRect().height, y0 = e.clientY, x0 = e.clientX, unit = grid.clientWidth / 12;
+    let current = Math.round(h0), currentCols = cols;
+    const move = (ev: PointerEvent) => {
+      const h = Math.min(H_MAX, Math.max(H_MIN, Math.round((h0 + ev.clientY - y0) / H_STEP) * H_STEP));
+      if (h !== current) { current = h; onHeight(h); }
+      if (corner) {
+        const want = cols + (ev.clientX - x0) / unit;
+        const snapped = COL_STEPS.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
+        if (snapped !== currentCols) { currentCols = snapped; onResize(snapped); }
+      }
+    };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); document.body.style.cursor = ""; };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    document.body.style.cursor = corner ? "nwse-resize" : "ns-resize";
+  }
+  if (corner) {
+    return (
+      <div onPointerDown={start} onDoubleClick={() => onHeight(null)} title="Drag to resize · double-click: fit the content"
+        className="hidden md:block absolute bottom-0 right-0 w-4 h-4 cursor-nwse-resize z-10">
+        <span className="absolute bottom-1 right-1 w-2 h-2 border-r-2 border-b-2 border-edge hover:border-accent rounded-br-sm" />
+      </div>
+    );
+  }
+  return (
+    <div onPointerDown={start} onDoubleClick={() => onHeight(null)} title="Drag to set the height · double-click: fit the content"
+      className="hidden md:flex absolute bottom-0 left-0 w-full h-2.5 cursor-ns-resize items-center justify-center group/hs hover:bg-accent/10">
+      <span className="h-0.5 w-8 rounded-full bg-edge group-hover/hs:bg-accent" />
+    </div>
+  );
+}
+
 /** "⋯" menu of a widget outside edit mode: open its device/probe, edit it. */
 function WidgetMenu({ open: to, openLabel, onEdit }: { open?: string; openLabel?: string; onEdit?: () => void }) {
   const [shown, setShown] = useState(false);
@@ -80,9 +123,10 @@ function WidgetMenu({ open: to, openLabel, onEdit }: { open?: string; openLabel?
   );
 }
 
-function WidgetCard({ w, range, editing, onEdit, onRemove, onMove, onResize, onQuickEdit, first, last }: {
+function WidgetCard({ w, range, editing, onEdit, onRemove, onMove, onResize, onHeight, onQuickEdit, first, last }: {
   w: Widget; range: string; editing: boolean; first: boolean; last: boolean;
   onEdit: () => void; onRemove: () => void; onMove: (dir: -1 | 1) => void; onResize: (cols: WidgetCols) => void;
+  onHeight: (h: number | null) => void;
   /** edit this widget from view mode (owners only) */
   onQuickEdit?: () => void;
 }) {
@@ -98,10 +142,12 @@ function WidgetCard({ w, range, editing, onEdit, onRemove, onMove, onResize, onQ
   const dot = state == null ? "bg-ns-orange text-ns-orange" : ["bg-ok text-ok", "bg-warn text-warn", "bg-crit text-crit", "bg-unknown text-unknown"][state];
   const open = probe ? { to: `/probes/${probe.id}`, label: "Open probe" } : device ? { to: `/devices/${device.id}`, label: "Open device" } : undefined;
   if (FRAMELESS.has(w.type) && !editing) {
-    return <div className={`col-span-1 ${SPAN[widgetCols(w)]} min-w-0`}><WidgetBody w={w} range={range} /></div>;
+    return <div className={`col-span-1 ${SPAN[widgetCols(w)]} min-w-0 ${w.h ? "overflow-auto" : ""}`}
+      style={w.h ? { height: w.h } : undefined}><WidgetBody w={w} range={range} /></div>;
   }
   return (
-    <section className={`card relative col-span-1 ${SPAN[widgetCols(w)]} ${editing ? "ring-1 ring-accent/30" : ""}`}>
+    <section className={`card relative col-span-1 ${SPAN[widgetCols(w)]} ${w.h ? "flex flex-col" : ""} ${editing ? "ring-1 ring-accent/30" : ""}`}
+      style={w.h ? { height: w.h } : undefined}>
       <WidgetHead
         lead={<>
           {w.logo ? <WidgetLogo logo={w.logo} /> : <span className={`dot glow ${dot}`} title={state != null ? STATES[state] : undefined} />}
@@ -120,8 +166,10 @@ function WidgetCard({ w, range, editing, onEdit, onRemove, onMove, onResize, onQ
             <button className={`${ctl} hover:text-crit`} onClick={onRemove} title="Remove"><Icon name="trash" className="w-3.5 h-3.5" /></button>
           </div>
         ) : <WidgetMenu open={open?.to} openLabel={open?.label} onEdit={onQuickEdit} />} />
-      <div className="overflow-hidden rounded-b-2xl"><WidgetBody w={w} range={range} /></div>
+      <div className={`rounded-b-2xl ${w.h ? "flex-1 min-h-0 overflow-auto" : "overflow-hidden"}`}><WidgetBody w={w} range={range} /></div>
       {editing && <ResizeHandle cols={widgetCols(w)} onResize={onResize} />}
+      {editing && <HeightHandle cols={widgetCols(w)} onResize={onResize} onHeight={onHeight} />}
+      {editing && <HeightHandle corner cols={widgetCols(w)} onResize={onResize} onHeight={onHeight} />}
     </section>
   );
 }
@@ -239,14 +287,15 @@ export default function DashboardView({ home }: { home?: Dashboard } = {}) {
           !editing && <div className="card"><Empty>This dashboard is empty.{dash.can_edit && " Click Edit to add widgets."}</Empty></div>
         ) : (
           <DashboardScope.Provider value={scope}>
-          <div className="grid grid-cols-1 md:grid-cols-6 xl:grid-cols-12 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-6 xl:grid-cols-12 gap-4 items-start">
             {widgets.map((w, i) => (
               <WidgetCard key={w.id} w={w} range={range} editing={editing} first={i === 0} last={i === widgets.length - 1}
                 onEdit={() => setEditor({ widget: w })}
                 onQuickEdit={dash.can_edit ? () => { setDraft(structuredClone(dash)); setEditor({ widget: w }); } : undefined}
                 onRemove={() => update(widgets.filter((x) => x.id !== w.id))}
                 onMove={(dir) => move(i, dir)}
-                onResize={(cols) => update(widgets.map((x) => (x.id === w.id ? { ...x, cols, size: sizeFor(cols) } : x)))} />
+                onResize={(cols) => update(widgets.map((x) => (x.id === w.id ? { ...x, cols, size: sizeFor(cols) } : x)))}
+                onHeight={(h) => update(widgets.map((x) => (x.id === w.id ? { ...x, h } : x)))} />
             ))}
           </div>
           </DashboardScope.Provider>
