@@ -21,6 +21,7 @@ const TYPES: [WidgetType, string, string][] = [
   ["donut", "Donut", "Services or problems by state"],
   ["bars", "Top bars", "Top interfaces or probes by value"],
   ["crowdsec", "CrowdSec", "Blocked attackers: total, new bans per day, top reasons"],
+  ["ddos", "DDoS protection", "Attacks mitigated and addresses blocked on MikroTik, all time, with countries"],
   ["map", "World map", "Devices and sites on a map, by state"],
   ["hero", "Welcome", "Greeting, search and shortcuts"],
   ["strip", "Shortcuts strip", "Syslog, API, AI, plugins, GitHub"],
@@ -31,7 +32,7 @@ const TYPES: [WidgetType, string, string][] = [
   ["problem_counts", "Problem counters", "Active, unhandled, critical, new and resolved (24h)"],
 ];
 /** Widgets that need no device, metric or probe. */
-const STANDALONE = new Set(["crowdsec", "map", "hero", "strip", "glance", "dashboards", "pinned", "insights", "problem_counts"]);
+const STANDALONE = new Set(["crowdsec", "ddos", "map", "hero", "strip", "glance", "dashboards", "pinned", "insights", "problem_counts"]);
 
 /** Presets a widget type can read. */
 function presetFilter(type: WidgetType): (p: Preset) => boolean {
@@ -199,7 +200,7 @@ export default function WidgetEditor({ initial, isPublic, onSave, onClose }: {
     if (isProbe) { out.device_id = null; out.component_id = null; } else out.probe_id = null;
     if (w.type !== "graph") { out.labels = null; out.style = null; }
     if (w.type !== "graph" && w.type !== "uptime" && w.type !== "kpi") { out.colors = null; }
-    if (w.type !== "graph" && w.type !== "uptime" && w.type !== "crowdsec") { out.compact = null; }
+    if (w.type !== "graph" && w.type !== "uptime" && w.type !== "crowdsec" && w.type !== "ddos") { out.compact = null; }
     if (w.type === "uptime" || uptimeKpi || ["rings", "donut", "problems", "services", "device"].includes(w.type) || STANDALONE.has(w.type)) out.preset = null;
     if (STANDALONE.has(w.type)) { out.device_id = null; out.component_id = null; out.probe_id = null; }
     if (w.type !== "map") { out.center = null; out.zoom = null; out.map_style = null; out.hide_sites = null; }
@@ -210,7 +211,7 @@ export default function WidgetEditor({ initial, isPublic, onSave, onClose }: {
     else { out.device_id = null; out.component_id = null; out.probe_id = null; }
     if (w.type !== "donut") out.count = null;
     if (w.type !== "crowdsec") out.crowdsec_ids = null;
-    if (w.type !== "bars") { if (w.type !== "crowdsec") out.limit = null; out.probe_ids = null; }
+    if (w.type !== "bars") { if (w.type !== "crowdsec" && w.type !== "ddos") out.limit = null; out.probe_ids = null; }
     else { out.component_id = null; if (probeBars) { out.device_id = null; out.probe_id = null; } else out.probe_ids = null; }
     if (w.type === "kpi" && out.colors) out.colors = out.colors.slice(0, 1);
     if (out.labels) out.labels = Object.fromEntries(Object.entries(out.labels).filter(([k, v]) => series.includes(k) && v.trim()));
@@ -364,6 +365,16 @@ export default function WidgetEditor({ initial, isPublic, onSave, onClose }: {
         )}
 
         {w.type === "crowdsec" && <CrowdSecOptions w={w} set={set} />}
+
+        {w.type === "ddos" && (
+          <div>
+            <label className="label">Latest blocked addresses listed</label>
+            <Segmented value={String(w.limit ?? 5)} onChange={(n) => set({ limit: n === "5" ? null : +n })}
+              options={[["3", "3"], ["5", "5"], ["8", "8"], ["10", "10"]]} />
+            <div className="text-xs text-muted mt-1">Only admins and operators see whole addresses. Everybody else, and public
+              pages, see 203.0.113.x and only the domain of the name.</div>
+          </div>
+        )}
 
         {w.type === "bars" && (
           <div>

@@ -367,6 +367,9 @@ async def apply(wanted: list[str], cfg: dict, *, source_id: int | None, rates: d
             for ip, names in out["blocked"].items():
                 s.add(IpBlock(ip=ip, source_id=source_id, routers=names, rps=rates.get(ip), created_by=by, created_at=now,
                               expires_at=now + timedelta(minutes=minutes)))
+            from netsync.plugins.builtin.proxies import mitigation
+
+            await mitigation.bump(s, now, blocked=len(out["blocked"]))
             await s.execute(delete(IpBlock).where(IpBlock.created_at < now - KEEP))
             await s.commit()
         log.info("blocked %d addresses (%s)", len(out["blocked"]), "automatic" if by is None else "by an admin")

@@ -114,6 +114,24 @@ What it can't do: stop a botnet where each address sends only a little, or a flo
 needs your provider). It blocks IPv4 only, needs connection tracking on the router, and works for Zoraxy, because Traefik
 doesn't say who its visitors are. Behind a CDN the router sees the CDN's addresses, so nothing is blocked automatically.
 
+## DDoS protection widget
+
+To show customers that the protection works, add the **DDoS protection** widget to a dashboard (also a public one). It
+shows, since NETsync first blocked something:
+
+- the attacks mitigated (attacks during which addresses were blocked on a router), and how many attacks were detected
+- the addresses blocked: all time, in the last 30 days and right now, with a bar per month for the last 12 months
+- the countries the blocked addresses were in, and the latest blocked addresses (3 to 10) with country and reverse-DNS name
+- whether an attack is going on now
+
+Blocked addresses are kept 90 days, but these totals are kept for good, one row per day. When the widget first came
+(0.2.33), they were filled in from the blocks of the last 90 days and the last 20 attacks of each proxy.
+
+The country comes from Zoraxy's GeoIP and the name from reverse DNS, looked up after the next read of a Zoraxy proxy.
+Admins and operators see whole addresses and names. Viewers, customer accounts and public pages see `203.0.113.x` and
+only the domain of the name (`example.net`), never routers, proxies or who blocked. The **Blocking on MikroTik** card
+shows the totals too.
+
 ## TCP retransmissions
 
 Neither proxy reports TCP retransmissions: the Linux kernel counts them. Choose the server the proxy **runs on** and its

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, fmtAgo, fmtDateTime, prefs } from "../api";
 import { Card, Empty, hideMd, hideSm, Modal, StateDot } from "../components/ui";
+import { useDdosWidget } from "./DdosWidget";
 
 interface Info { version?: string; rule?: boolean; networks?: number; connections?: number | null }
 interface BlockRouter {
@@ -126,6 +127,7 @@ export function BlockingCard({ b, admin }: { b: Blocking; admin: boolean }) {
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState("");
   const refresh = () => qc.invalidateQueries({ queryKey: ["proxy-blocking"] });
+  const totals = useDdosWidget(5).data;
   if (!b.routers.length && !admin) return null;
 
   async function unblock(x: Block) {
@@ -146,6 +148,13 @@ export function BlockingCard({ b, admin }: { b: Blocking; admin: boolean }) {
             : b.auto ? `Automatic: during an attack, an address with ${b.ip_rps} requests per second or more is blocked for ${b.minutes} minutes, if the router sees its connections too.`
             : "Automatic blocking is off in Settings. Admins can block an address from the attack's list."}
         </div>
+        {totals && totals.blocked > 0 && (
+          <div className="text-xs text-muted">
+            All time: <b className="text-strong">{totals.mitigated.toLocaleString()}</b> attacks mitigated
+            of {totals.attacks.toLocaleString()} detected, <b className="text-strong">{totals.blocked.toLocaleString()}</b> addresses
+            blocked. Add the <i>DDoS protection</i> widget to a dashboard to show it to customers.
+          </div>
+        )}
         {b.bad_allow.length > 0 && <div className="text-sm text-crit">Automatic blocking is paused: “Never block” in Settings has entries that are no address or network: {b.bad_allow.join(", ")}</div>}
         {b.routers.map((r) => {
           const bad = r.last_error ?? (r.info?.version && !r.info.rule ? `the drop rule for the list ${b.list} is missing or off` : null);

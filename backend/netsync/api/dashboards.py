@@ -27,7 +27,7 @@ OPTIONAL = ("probe_id", "colors", "labels", "logo", "cols", "height", "compact",
             "style", "metric", "stat", "window", "caption", "min", "max", "warn", "crit", "items", "count",
             "limit", "probe_ids", "crowdsec_ids", "center", "zoom", "map_style", "hide_sites")
 WIDGET_TYPES = ("graph", "device", "problems", "services", "uptime", "kpi", "gauge", "rings", "donut", "bars",
-                "crowdsec")
+                "crowdsec", "ddos")
 SIZE_COLS = {"s": 4, "m": 6, "l": 12}
 
 
@@ -73,6 +73,7 @@ class Widget(BaseModel):
     id: str = Field(max_length=64)
     type: Literal["graph", "device", "problems", "services", "uptime", "kpi", "gauge", "rings", "donut", "bars",
                   "crowdsec",  # bans from the CrowdSec plugin's sources
+                  "ddos",  # attacks mitigated and addresses blocked on MikroTik (proxies plugin)
                   # Home page widgets
                   "hero", "strip", "map", "dashboards", "glance", "pinned", "insights", "problem_counts"]
     title: str = Field("", max_length=128)
@@ -106,7 +107,7 @@ class Widget(BaseModel):
     crit: float | None = None
     items: list[RingItem] | None = Field(None, max_length=4)  # rings: 1-4 percentages
     count: Literal["services", "problems"] | None = None  # donut: services by state (default) or open problems
-    limit: int | None = Field(None, ge=1, le=10)  # bars: top N (default 5)
+    limit: int | None = Field(None, ge=1, le=10)  # bars: top N (default 5); crowdsec: reasons; ddos: addresses
     probe_ids: list[int] | None = Field(None, max_length=10)  # bars of probe metrics
     crowdsec_ids: list[int] | None = Field(None, max_length=10)  # crowdsec: these sources (default: all enabled)
 

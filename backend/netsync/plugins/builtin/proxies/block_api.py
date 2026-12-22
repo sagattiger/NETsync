@@ -13,10 +13,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 
-from netsync.api.deps import Session, StaffUser, require
+from netsync.api.deps import CurrentUser, Session, StaffUser, require
 from netsync.models import BlockRouter, IpBlock, Role
 from netsync.plugins import settings as plugin_settings
-from netsync.plugins.builtin.proxies import blocker
+from netsync.plugins.builtin.proxies import blocker, mitigation
 from netsync.probing.checkers.http import validate_url
 from netsync.probing.secrets import MASK, decrypt, encrypt, merge
 
@@ -101,6 +101,14 @@ async def overview(user: StaffUser, session: Session):
                     "expires": b.expires_at, "unblocked": b.unblocked_at,
                     "active": b.unblocked_at is None and b.expires_at > now} for b in rows],
     }
+
+
+@router.get("/widget")
+async def widget(user: CurrentUser, session: Session, limit: int = 5):
+    """The DDoS protection widget. Admins and operators get whole addresses; everybody else the public form."""
+    full = user.role in (Role.ADMIN, Role.OPERATOR)
+    data = await mitigation.summary(session, limit=limit, full=full)
+    return mitigation.public_widget({"id": "w", "type": "ddos"}, {}, data)
 
 
 async def _unique(session, name: str, own: int | None = None) -> None:

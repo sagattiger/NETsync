@@ -242,6 +242,26 @@ Field notes:
     (`CRIT` when a LAPI is unreachable).
   - Never included: IP addresses (not even masked), source names, LAPI addresses, keys or error texts. Countries are
     not available (CrowdSec decisions have none).
+- **DDoS protection widgets** (`"type": "ddos"`, from the Reverse proxies plugin, see [PROXIES.md](PROXIES.md)):
+  attacks on the proxies and the addresses blocked on MikroTik, all time.
+
+  ```json
+  { "id": "dd1", "type": "ddos", "size": "m", "cols": 6, "title": "DDoS protection",
+    "status": "ok", "attacking": false, "since": "2026-12-02", "updated_at": "2026-12-22T14:05:00Z",
+    "attacks": 14, "mitigated": 11, "blocked": 386, "blocked_30d": 120, "active": 3,
+    "months": [["2026-11", 0, 0], ["2026-12", 386, 11]],
+    "countries": [{ "code": "CN", "n": 112 }, { "code": "US", "n": 64 }],
+    "recent": [{ "ip": "203.0.113.x", "country": "NL", "name": "example.net", "at": "2026-12-22T13:58:10Z",
+                 "auto": true, "active": true }] }
+  ```
+
+  - `attacks`: attacks detected on a proxy; `mitigated`: those where addresses were blocked; `blocked`: addresses
+    blocked, automatically or by an admin; `active`: blocked right now; `attacking`: an attack is going on now.
+  - `months`: the last 12 months, oldest first: `[month, addresses blocked, attacks mitigated]`, in the server's time zone.
+  - `countries`: blocked addresses per country (Zoraxy's GeoIP), top 8. `recent`: the latest blocked addresses (1–10,
+    default 5). `country` and `name` are `null` until looked up, or when unknown.
+  - Addresses always end in `.x` here, and `name` is only the domain of the reverse-DNS name. Never router or proxy
+    names, their addresses, or who blocked.
 - `summary` also counts the services of probes used by the dashboard; `devices` counts real devices only.
 - `services` items: every service of the widget's device, worst first. The check output text is not included.
 - `problems` items: non-OK services of the widget's device, or of **every device used by this dashboard**

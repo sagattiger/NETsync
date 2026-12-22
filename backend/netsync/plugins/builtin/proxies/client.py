@@ -79,10 +79,11 @@ async def _zoraxy_login(client, base: str, username: str, password: str) -> None
         raise ReadError("user name or password refused", 401)
 
 
-async def _zoraxy_countries(client, base: str, summary: Any) -> dict[str, str]:
-    """Country of today's busiest public addresses, from Zoraxy's own GeoIP database; kept a day."""
+async def _zoraxy_countries(client, base: str, summary: Any, ips: list[str] | None = None) -> dict[str, str]:
+    """Country of today's busiest public addresses (or of ``ips``), from Zoraxy's own GeoIP database; kept a day.
+    An address that couldn't be looked up is left out ("" means Zoraxy doesn't know)."""
     now, out = time.monotonic(), {}
-    for ip in logic.top_ips(summary):
+    for ip in logic.top_ips(summary) if ips is None else ips:
         if not logic.is_public(ip):
             continue
         hit = _geo.get(ip)
@@ -91,6 +92,8 @@ async def _zoraxy_countries(client, base: str, summary: Any) -> dict[str, str]:
                 ans = await _zoraxy_json(client, base, "/api/info/geoip", {"ip": ip})
             except (httpx.HTTPError, ReadError):
                 break  # optional: the rest of the read still counts
+            if ans is None:  # signed out, or a Zoraxy without GeoIP
+                break
             code = ans.get("CountryIsoCode") if isinstance(ans, dict) else ans  # {"CountryIsoCode": "BE", ...}
             hit = _geo[ip] = (code.upper() if isinstance(code, str) and len(code) == 2 and code.isalpha() else "", now)
         out[ip] = hit[0]
@@ -185,6 +188,21 @@ def forget(session: str) -> None:
     """Sign in again on the next read."""
     _cookies.pop(session, None)
     _refused.pop(session, None)
+
+
+async def countries(base_url: str, ips: list[str], *, session: str, verify: bool = True,
+                    timeout_s: float = 10) -> dict[str, str]:
+    """Country codes of these addresses from Zoraxy's GeoIP, with the sign-in of the last read (never signs in)."""
+    base = base_url.rstrip("/")
+    if not _cookies.get(session) and not all(ip in _geo for ip in ips):
+        return {ip: _geo[ip][0] for ip in ips if ip in _geo}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(timeout_s, connect=min(4.0, timeout_s)), verify=verify,
+                                     follow_redirects=False, headers={"User-Agent": USER_AGENT},
+                                     cookies=_cookies.get(session) or {}) as client:
+            return await _zoraxy_countries(client, base, None, ips)
+    except Exception:  # noqa: BLE001 - optional
+        return {}
 
 
 async def read(kind: str, base_url: str, secrets: dict, *, session: str, metrics_url: str | None = None,

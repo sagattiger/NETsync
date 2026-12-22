@@ -236,13 +236,14 @@ def build_payload(d: Dashboard, range_: str, devices: dict[int, Device], service
                   probes: dict[int, Probe] | None = None, only: str | None = None,
                   ups: dict[int, dict] | None = None, beats: dict[int, list] | None = None,
                   bars: dict[str, list[tuple[str, int, float | None]]] | None = None,
-                  crowdsec: dict[str, dict] | None = None) -> dict[str, Any]:
+                  crowdsec: dict[str, dict] | None = None, ddos: dict[str, dict] | None = None) -> dict[str, Any]:
     """Pure: everything public about a dashboard. ``series`` maps widget id -> {metric: points}.
     ``probes`` maps probe id -> Probe (their services are in ``services``), ``ups`` probe id -> uptimes(),
     ``beats`` probe id -> [(time, state, response_ms)] oldest first.
     kpi/gauge read ``series[widget id]``, rings ``series["<widget id>:<item index>"]``; ``bars`` maps widget
     id -> [("component" | "probe", id, value)] (labels are resolved here, so no private name leaks).
-    ``crowdsec`` maps widget id -> plugins.builtin.crowdsec.summary.combined() of its sources.
+    ``crowdsec`` maps widget id -> plugins.builtin.crowdsec.summary.combined() of its sources, ``ddos`` widget id ->
+    plugins.builtin.proxies.mitigation.summary() (made with full=False: masked addresses).
     ``only``: build just that widget (the summary is still computed over the whole dashboard)."""
     probes, ups, beats, bars, crowdsec = probes or {}, ups or {}, beats or {}, bars or {}, crowdsec or {}
     all_widgets = d.widgets or []
@@ -430,6 +431,11 @@ def build_payload(d: Dashboard, range_: str, devices: dict[int, Device], service
 
             widgets.append(public_widget(base, w, crowdsec.get(w.get("id")) or EMPTY))
 
+        elif kind == "ddos":
+            from netsync.plugins.builtin.proxies import mitigation
+
+            widgets.append(mitigation.public_widget(base, w, (ddos or {}).get(w.get("id")) or mitigation.EMPTY))
+
     dash_devices = [devices[i] for i in used if i in devices and not devices[i].disabled]
     up = sum(1 for dv in dash_devices if dv.status == State.OK)
     return {
@@ -565,13 +571,20 @@ async def _build(session, d: Dashboard, range_: str, only: str | None = None) ->
         from netsync.plugins.builtin.crowdsec.summary import for_widgets
 
         crowdsec = await for_widgets(session, [w for w in wanted if w.get("type") == "crowdsec"])
+    ddos: dict[str, dict] = {}
+    for w in wanted:
+        if w.get("type") == "ddos":
+            from netsync.plugins.builtin.proxies import mitigation
+
+            ddos[w["id"]] = await mitigation.summary(session, limit=int(w.get("limit") or 5), full=False)
     ups = await uptimes(session, list(probes)) if probes else {}
     beats: dict[int, list] = {}
     for pid in {w.get("probe_id") for w in wanted if w.get("type") == "uptime" and w.get("probe_id") in probes}:
         rows = await session.execute(select(ProbeBeat.time, ProbeBeat.state, ProbeBeat.response_ms)
                                      .where(ProbeBeat.probe_id == pid).order_by(ProbeBeat.time.desc()).limit(BEATS_MAX))
         beats[pid] = [(t, st, ms) for t, st, ms in rows][::-1]
-    return build_payload(d, range_, devices, services, components, series, probes, only, ups, beats, bars, crowdsec)
+    return build_payload(d, range_, devices, services, components, series, probes, only, ups, beats, bars, crowdsec,
+                         ddos)
 
 
 @router.get("/dashboards")

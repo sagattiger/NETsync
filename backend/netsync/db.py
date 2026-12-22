@@ -78,6 +78,7 @@ ADDED_COLUMNS = {
     "ipbook_books": ["scan BOOLEAN NOT NULL DEFAULT TRUE"],
     "topo_links": ["media VARCHAR(12)", "shape VARCHAR(12)", "speed BIGINT", "members INTEGER"],
     "proxy_sources": ["position INTEGER NOT NULL DEFAULT 0"],
+    "ip_blocks": ["country VARCHAR(2)", "ptr VARCHAR(255)", "looked_up BOOLEAN NOT NULL DEFAULT false"],
     "notification_rules": [
         "problem_types JSON",
         "sent_alert INTEGER NOT NULL DEFAULT 0",

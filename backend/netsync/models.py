@@ -4,7 +4,7 @@ Inventory/state live in regular tables; metrics, syslog and state history are
 TimescaleDB hypertables (see db.HYPERTABLES).
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import IntEnum, StrEnum
 
 from sqlalchemy import (
@@ -12,6 +12,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     Column,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -803,6 +804,23 @@ class IpBlock(Base):
     created_at: Mapped[datetime] = utcnow_col(index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     unblocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # filled in after a proxy read (proxies/mitigation.py): Zoraxy's GeoIP country and the reverse-DNS name
+    country: Mapped[str | None] = mapped_column(String(2))
+    ptr: Mapped[str | None] = mapped_column(String(255))
+    looked_up: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class MitigationDay(Base):
+    """Attacks and blocks of one local day, kept for good (ip_blocks only keeps 90 days): the all-time totals of the
+    DDoS protection widget (plugin proxies, mitigation.py)."""
+
+    __tablename__ = "mitigation_days"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    attacks: Mapped[int] = mapped_column(Integer, default=0)  # attacks detected on a proxy
+    mitigated: Mapped[int] = mapped_column(Integer, default=0)  # of those, attacks where addresses were blocked
+    blocked: Mapped[int] = mapped_column(Integer, default=0)  # addresses blocked (automatically or by an admin)
+    countries: Mapped[dict] = mapped_column(JSON, default=dict)  # country code -> blocked addresses
 
 
 # ------------------------------------------------------------------------------- IP Book (plugins/builtin/ipbook)

@@ -78,7 +78,7 @@ export interface DeviceEvent {
 
 export interface PinnedEvent extends DeviceEvent { device_id: number; hostname: string; pinned_at: string }
 
-export type WidgetType = "graph" | "device" | "problems" | "services" | "uptime" | "kpi" | "gauge" | "rings" | "donut" | "bars" | "crowdsec"
+export type WidgetType = "graph" | "device" | "problems" | "services" | "uptime" | "kpi" | "gauge" | "rings" | "donut" | "bars" | "crowdsec" | "ddos"
   | "hero" | "strip" | "map" | "dashboards" | "glance" | "pinned" | "insights" | "problem_counts";
 /** One ring of a rings widget (a device/component or probe metric, shown as 0–100 %). */
 export interface RingItem {

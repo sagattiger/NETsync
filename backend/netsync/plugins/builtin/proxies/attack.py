@@ -147,7 +147,7 @@ def judge(state: dict | None, s: dict, base: dict, cfg: dict, now: float, bans: 
         return {"state": st, "level": ep["level"],
                 "output": f"{KINDS[ep['kind']]} is easing: {_rate(rps)} requests/s, peak {_rate(ep['peak'])}"}
     if ep:
-        done = {k: ep.get(k) for k in ("since", "peak", "level", "kind", "site", "visitors")}
+        done = {k: ep.get(k) for k in ("since", "peak", "level", "kind", "site", "visitors", "mitigated")}
         st["recent"] = [{**done, "end": ep["hot_at"]}, *st["recent"]][:KEEP_RECENT]
         st["episode"] = None
     st["calm_down"] = s.get("down", 0)

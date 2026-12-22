@@ -23,7 +23,7 @@ from sqlalchemy import select, text
 
 from netsync.models import Component, CrowdSecSource, Device, ProxySource, Service, State
 from netsync.plugins.base import BackgroundService, CheckResult, MetricSample
-from netsync.plugins.builtin.proxies import attack, blocker, client, logic
+from netsync.plugins.builtin.proxies import attack, blocker, client, logic, mitigation
 
 log = logging.getLogger(__name__)
 
@@ -279,16 +279,30 @@ async def poll_source(source_id: int, cfg: dict) -> dict | None:
             return None
         now = datetime.now(UTC)
         watch = await watch_for(s, src, res, cfg, now)
+        before = ((src.state or {}).get("attack") or {}).get("episode")
         events = await record(s, src, device, res, now, watch)
         message = src.last_error or ""
         episode = ((src.state or {}).get("attack") or {}).get("episode") or {}
         await s.commit()
+    try:
+        if episode and not before:
+            await mitigation.attack_started(source_id, episode["since"])
+    except Exception:  # numbers for the widget only
+        log.exception("counting the attack failed")
     if watch and watch["ips"] and episode.get("hot_at") == now.timestamp():  # the flood is on in this very read
         try:
-            events = told(events, await blocker.block_attackers(source_id, watch["ips"], cfg))
+            result = await blocker.block_attackers(source_id, watch["ips"], cfg)
+            events = told(events, result)
+            if result and result["blocked"]:
+                await mitigation.attack_mitigated(source_id)
         except Exception:  # the alert must go out
             log.exception("blocking attackers failed")
     await dispatch(events)
+    if res["ok"] and kind == "zoraxy":
+        try:
+            await mitigation.look_up(url, session=key, verify=kw["verify"], timeout_s=float(cfg.get("timeout_s") or 10))
+        except Exception:
+            log.exception("looking up blocked addresses failed")
     return {"ok": not message, "message": message, "ms": res["ms"]}
 
 
@@ -300,6 +314,12 @@ class ProxyService(BackgroundService):
         from netsync.plugins.builtin.proxies import plugin
         from netsync.plugins.settings import cached_settings
 
+        try:
+            async with SessionLocal() as s:
+                if await mitigation.seed(s):
+                    log.info("DDoS protection totals seeded from the blocks and attacks NETsync still has")
+        except Exception:
+            log.exception("seeding the DDoS protection totals failed")
         while not stop.is_set():
             try:
                 enabled, cfg = await cached_settings(plugin)

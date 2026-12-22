@@ -132,12 +132,13 @@ async def db(tmp_path, monkeypatch):
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     import netsync.db
-    from netsync.models import Base, BlockRouter, Device, IpbBook, IpBlock, IpbNetwork, ProxySource, Service
+    from netsync.models import (Base, BlockRouter, Device, IpbBook, IpBlock, IpbNetwork, MitigationDay, ProxySource,
+                                Service)
 
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path}/t.db")
     async with engine.begin() as c:
         await c.run_sync(lambda conn: Base.metadata.create_all(conn, tables=[
-            m.__table__ for m in (Device, ProxySource, BlockRouter, IpBlock, IpbBook, IpbNetwork, Service)]))
+            m.__table__ for m in (Device, ProxySource, BlockRouter, IpBlock, IpbBook, IpbNetwork, Service, MitigationDay)]))
     maker = async_sessionmaker(engine, expire_on_commit=False)
     monkeypatch.setattr(netsync.db, "SessionLocal", maker)
     async with maker() as s:
@@ -224,3 +225,96 @@ def test_router_password_stays_with_its_address():
         block_api.secrets_for(block_api.RouterIn(name="B", url="https://evil.test", username="netsync"), row)
     out = block_api.router_out(SimpleNamespace(id=1, name="B", enabled=True, last_check=None, last_error=None, info={}, verify_tls=True, **vars(row)), False)
     assert "url" not in out and "username" not in out
+
+
+# ------------------------------------------------------------------------------- DDoS protection widget numbers
+
+from netsync.plugins.builtin.proxies import mitigation  # noqa: E402
+
+
+def test_what_others_than_staff_see():
+    assert mitigation.mask_ip("203.0.113.7") == "203.0.113.x"
+    assert mitigation.mask_ip("2804:6ee0:140:0:71ae::d") == "2804:6ee0:140::/48"
+    assert mitigation.mask_ip("nonsense") == "hidden"
+    assert mitigation.domain_of("ec2-1-2-3-4.compute.amazonaws.com.") == "amazonaws.com"
+    assert mitigation.domain_of("201-1-2-3.dsl.telesp.net.br") == "telesp.net.br"
+    assert mitigation.domain_of("host.example.de") == "example.de"
+    assert mitigation.domain_of("localhost") is None and mitigation.domain_of(None) is None
+
+
+def test_months_and_countries():
+    from datetime import date
+
+    assert mitigation.months_back(date(2026, 2, 10), 3) == ["2025-12", "2026-01", "2026-02"]
+    assert mitigation.merge_counts([{"BR": 2, "US": 1}, {"US": 3, "bad": 9}, {}]) == [{"code": "US", "n": 4},
+                                                                                       {"code": "BR", "n": 2}]
+
+
+def mitigation_aware(monkeypatch):
+    aware(monkeypatch)
+    monkeypatch.setattr(mitigation, "datetime", blocker.datetime)
+
+
+async def test_blocks_and_attacks_are_counted_for_good(db, ros, monkeypatch):
+    mitigation_aware(monkeypatch)
+    now = blocker.datetime.now()
+    async with db() as s:
+        src = await s.get(blocker.ProxySource, 1)
+        src.state = {"attack": {"episode": {"since": now.timestamp(), "hot_at": now.timestamp(), "level": 2}}}
+        await s.commit()
+    await mitigation.attack_started(1, now.timestamp())
+    assert (await blocker.block_attackers(1, IPS, {}))["blocked"] == {BAD: ["Border"]}
+    await mitigation.attack_mitigated(1)
+    await mitigation.attack_mitigated(1)  # the same attack counts once
+
+    async def countries(url, ips, **kw):
+        return {ip: "BR" for ip in ips}
+
+    async def names(ips):
+        return {ip: "bad-host.dsl.example.com.br" for ip in ips}
+
+    monkeypatch.setattr(mitigation_client(), "countries", countries)
+    monkeypatch.setattr(service, "reverse_names", names)
+    assert await mitigation.look_up("http://zoraxy", session="k", verify=True) == 1
+    assert await mitigation.look_up("http://zoraxy", session="k", verify=True) == 0  # nothing left to look up
+    async with db() as s:
+        assert (await s.get(blocker.ProxySource, 1)).state["attack"]["episode"]["mitigated"] is True
+        staff = await mitigation.summary(s, full=True, now=now)
+        public = await mitigation.summary(s, full=False, now=now)
+    assert (staff["attacks"], staff["mitigated"], staff["blocked"], staff["active"]) == (1, 1, 1, 1)
+    assert staff["attacking"] is True and staff["countries"] == [{"code": "BR", "n": 1}]
+    assert staff["recent"][0] | {"at": None} == {"ip": BAD, "country": "BR", "name": "bad-host.dsl.example.com.br",
+                                                 "at": None, "auto": True, "active": True}
+    assert public["recent"][0]["ip"] == "8.8.4.x" and public["recent"][0]["name"] == "example.com.br"
+    assert staff["months"][-1][1:] == [1, 1]
+    out = mitigation.public_widget({"id": "w", "type": "ddos"}, {"public_title": "Protection"}, public)
+    assert out["title"] == "Protection" and set(out) == {"id", "type", "title", *mitigation.EMPTY}
+    assert "Border" not in str(out) and BAD not in str(out)
+
+
+def mitigation_client():
+    from netsync.plugins.builtin.proxies import client
+
+    return client
+
+
+async def test_first_run_seeds_from_what_is_kept(db, monkeypatch):
+    mitigation_aware(monkeypatch)
+    now = blocker.datetime.now()
+    start = now.replace(tzinfo=UTC).timestamp() - 3600
+    async with db() as s:
+        s.add(blocker.IpBlock(ip=BAD, source_id=1, routers=["Border"], created_at=now.replace(microsecond=0) - __import__(
+            "datetime").timedelta(minutes=50), expires_at=now))
+        s.add(blocker.IpBlock(ip=BAD2, source_id=None, routers=["Border"], created_by="admin", created_at=now,
+                              expires_at=now, looked_up=True, country="US"))
+        src = await s.get(blocker.ProxySource, 1)
+        src.state = {"attack": {"recent": [{"since": start, "end": start + 900}, {"since": start - 86400 * 3,
+                                                                                   "end": start - 86400 * 3 + 60}]}}
+        await s.commit()
+    async with db() as s:
+        assert await mitigation.seed(s) is True
+    async with db() as s:
+        assert await mitigation.seed(s) is False  # only once
+        data = await mitigation.summary(s, full=True, now=now)
+    assert (data["attacks"], data["mitigated"], data["blocked"]) == (2, 1, 2)
+    assert data["countries"] == [{"code": "US", "n": 1}] and data["since"] is not None
