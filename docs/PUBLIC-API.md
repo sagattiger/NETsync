@@ -130,7 +130,8 @@ Field notes:
     `s` = 4, `m` = 6, `l` = 12.
   - `height`: `compact`, `normal` or `tall`. Missing means `normal`.
   - `h`: the box height in pixels (100–1600) when an admin dragged it; the content scrolls inside. Missing means the
-    box fits its content. Boxes in one row keep their own heights.
+    box fits its content. In NETsync boxes keep their own heights and pack like masonry: a box moves up
+    into the empty space under a shorter one, so the order on screen can differ a little from the list order.
   - `compact`: `true` asks for a minimal rendering: logo, title, current value(s) and a small chart without
     legend or axis labels.
   - `logo`: `{ "src", "alt" }`. `src` is always `https://` (a Dashboard Icons CDN file or an admin-supplied

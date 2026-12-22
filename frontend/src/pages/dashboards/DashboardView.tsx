@@ -54,6 +54,25 @@ function ResizeHandle({ cols, onResize }: { cols: WidgetCols; onResize: (c: Widg
 
 const H_MIN = 100, H_MAX = 1600, H_STEP = 10;
 
+// Boxes pack like masonry: the grid has tiny rows and each box spans as many as its own height needs, so a box
+// slides up into the empty space under a shorter one instead of starting a new line ("dense" fills earlier holes).
+const ROW = 4; // px per grid row
+const GAP = 16; // px between boxes, vertically and horizontally
+function useRowSpan<T extends HTMLElement>(shown: boolean) {
+  const ref = useRef<T>(null);
+  const [span, setSpan] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setSpan(Math.max(1, Math.ceil((el.getBoundingClientRect().height + GAP) / ROW)));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [shown]); // measure again when the other element (framed / frameless) is the one on screen
+  return [ref, span ? { gridRowEnd: `span ${span}` } : undefined] as const;
+}
+
 /** Drag the bottom edge (or the corner, for both) to set the box height; double-click it to fit the content again. */
 function HeightHandle({ corner, cols, onResize, onHeight }: {
   corner?: boolean; cols: WidgetCols; onResize: (c: WidgetCols) => void; onHeight: (h: number | null) => void;
@@ -141,13 +160,16 @@ function WidgetCard({ w, range, editing, onEdit, onRemove, onMove, onResize, onH
   const state = probe ? probe.state : deviceWorst(device);
   const dot = state == null ? "bg-ns-orange text-ns-orange" : ["bg-ok text-ok", "bg-warn text-warn", "bg-crit text-crit", "bg-unknown text-unknown"][state];
   const open = probe ? { to: `/probes/${probe.id}`, label: "Open probe" } : device ? { to: `/devices/${device.id}`, label: "Open device" } : undefined;
-  if (FRAMELESS.has(w.type) && !editing) {
-    return <div className={`col-span-1 ${SPAN[widgetCols(w)]} min-w-0 ${w.h ? "overflow-auto" : ""}`}
-      style={w.h ? { height: w.h } : undefined}><WidgetBody w={w} range={range} /></div>;
+  const frameless = FRAMELESS.has(w.type) && !editing;
+  const [frameRef, frameSpan] = useRowSpan<HTMLDivElement>(frameless);
+  const [cardRef, cardSpan] = useRowSpan<HTMLElement>(!frameless);
+  if (frameless) {
+    return <div ref={frameRef} className={`col-span-1 ${SPAN[widgetCols(w)]} min-w-0 ${w.h ? "overflow-auto" : ""}`}
+      style={{ ...(w.h ? { height: w.h } : {}), ...frameSpan }}><WidgetBody w={w} range={range} /></div>;
   }
   return (
-    <section className={`card relative col-span-1 ${SPAN[widgetCols(w)]} ${w.h ? "flex flex-col" : ""} ${editing ? "ring-1 ring-accent/30" : ""}`}
-      style={w.h ? { height: w.h } : undefined}>
+    <section ref={cardRef} className={`card relative col-span-1 ${SPAN[widgetCols(w)]} ${w.h ? "flex flex-col" : ""} ${editing ? "ring-1 ring-accent/30" : ""}`}
+      style={{ ...(w.h ? { height: w.h } : {}), ...cardSpan }}>
       <WidgetHead
         lead={<>
           {w.logo ? <WidgetLogo logo={w.logo} /> : <span className={`dot glow ${dot}`} title={state != null ? STATES[state] : undefined} />}
@@ -287,7 +309,8 @@ export default function DashboardView({ home }: { home?: Dashboard } = {}) {
           !editing && <div className="card"><Empty>This dashboard is empty.{dash.can_edit && " Click Edit to add widgets."}</Empty></div>
         ) : (
           <DashboardScope.Provider value={scope}>
-          <div className="grid grid-cols-1 md:grid-cols-6 xl:grid-cols-12 gap-4 items-start">
+          <div className="grid grid-cols-1 md:grid-cols-6 xl:grid-cols-12 gap-x-4 items-start"
+            style={{ gridAutoRows: ROW, gridAutoFlow: "row dense" }}>
             {widgets.map((w, i) => (
               <WidgetCard key={w.id} w={w} range={range} editing={editing} first={i === 0} last={i === widgets.length - 1}
                 onEdit={() => setEditor({ widget: w })}
