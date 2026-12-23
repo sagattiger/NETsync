@@ -4,7 +4,7 @@
     {
       "name": "ssh",
       "title": "SSH terminal",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "author": "NETsync",
       "icon": "terminal",
       "description": "Terminals on your Linux servers inside NETsync, and an SSH port (2222) for desktop clients such as OpenSSH, PuTTY and Muxus. Every NETsync user gets their own account on each server (ns-<user>), with rights from their group: read-only, read and write, or full. Accounts are removed from all servers when the user is removed from NETsync.",

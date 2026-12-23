@@ -75,6 +75,9 @@ else
 fi
 SSHD=$(command -v sshd || echo /usr/sbin/sshd)
 "$SSHD" -t
-systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || service ssh reload 2>/dev/null || kill -HUP "$(cat /var/run/sshd.pid)"
+# With ssh.socket a reload ends sshd (systemd holds the port); a restart is clean and keeps the open sessions.
+if systemctl -q is-active ssh.socket 2>/dev/null; then systemctl restart ssh.service
+else systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || service ssh reload 2>/dev/null || kill -HUP "$(cat /var/run/sshd.pid)"
+fi
 
 echo "NETsync terminal setup done on $(hostname). NETsync connects from $SOURCE."

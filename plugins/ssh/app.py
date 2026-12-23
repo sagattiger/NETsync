@@ -32,7 +32,7 @@ from netsync_plugin import NetsyncPlugin
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("netsync.ssh")
 
-plugin = NetsyncPlugin("ssh", version="0.2.0", permissions=["terminal", "events"],
+plugin = NetsyncPlugin("ssh", version="0.2.1", permissions=["terminal", "events"],
                        description="SSH terminal in the browser with per-user accounts on Linux servers")
 store = Store()
 gw = Gateway(store)
