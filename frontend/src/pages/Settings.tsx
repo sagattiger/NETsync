@@ -284,6 +284,37 @@ function AutodiscoveryStatus({ onMsg }: { onMsg: (m: { ok: boolean; text: string
   );
 }
 
+interface Heartbeat { on: boolean; ts?: number; ok?: boolean; error?: string | null; last_ok?: number | null }
+
+function HeartbeatStatus({ onMsg }: { onMsg: (m: { ok: boolean; text: string }) => void }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const { data: hb } = useQuery({ queryKey: ["heartbeat"], queryFn: () => api<Heartbeat>("/plugins/general/heartbeat"), refetchInterval: 15_000 });
+  async function test() {
+    setBusy(true);
+    try {
+      const r = await api<{ ok: boolean; message: string }>("/plugins/general/heartbeat/test", { method: "POST" });
+      onMsg({ ok: r.ok, text: r.message });
+      qc.invalidateQueries({ queryKey: ["heartbeat"] });
+    } catch (e: any) { onMsg({ ok: false, text: e.message }); }
+    setBusy(false);
+  }
+  const at = (ts: number) => new Date(ts * 1000).toLocaleString();
+  return (
+    <div className="border-t border-line pt-3 space-y-2">
+      <div className="flex items-center gap-2">
+        <button className="btn" onClick={test} disabled={busy}><Icon name="refresh" className="w-3.5 h-3.5" /> {busy ? "Sending…" : "Send a signal now"}</button>
+        <span className="text-xs text-muted">Uses the saved address: save your changes first.</span>
+      </div>
+      <div className="text-xs text-fg2">
+        {!hb ? "" : !hb.on ? "Off: no address saved." : !hb.ts ? "No signal sent yet; the first goes out within a minute."
+          : hb.ok ? <span className="text-ok">Last signal sent {at(hb.ts)}</span>
+          : <span className="text-crit">Not sent {at(hb.ts)}: {hb.error}{hb.last_ok ? `. Last good signal ${at(hb.last_ok)}` : ""}</span>}
+      </div>
+    </div>
+  );
+}
+
 function IpTypeTry() {
   const [addr, setAddr] = useState("");
   const [kind, setKind] = useState("");
@@ -362,6 +393,7 @@ function GeneralForm({ tab, label, sub }: { tab: string; label: string; sub: str
               {sec === "What discovery collects" && <p className="text-xs text-muted">Switching one off stops collecting it. Ignored or switched-off entities already found are removed after the number of discoveries set in Entities.</p>}
               {sec === "IP address discovery" && <IpTypeTry />}
               {sec === "Device autodiscovery" && <AutodiscoveryStatus onMsg={setMsg} />}
+              {sec === "Outside alert" && <HeartbeatStatus onMsg={setMsg} />}
               {sec === "Notifications" && <p className="text-xs text-muted">Channels, recipients and the minimum state are set per rule in <Link className="text-accent hover:underline" to="/setup/notifications">Notifications</Link>.</p>}
               {sec === "Sign-in protection" && <p className="text-xs text-muted">Counts failures per user name and address, so one person guessing doesn't lock everyone else out.</p>}
             </div>

@@ -12,6 +12,8 @@ def _logging() -> None:
         level=os.environ.get("NETSYNC_LOG_LEVEL", "INFO"),
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
     )
+    # httpx logs every request with its full address at INFO, and some hold a secret (Telegram bot token, ping URLs)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def run_api() -> None:

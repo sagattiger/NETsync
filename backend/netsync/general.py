@@ -21,6 +21,7 @@ from sqlalchemy import select
 from netsync.alerting import redis
 from netsync.api.deps import Session, require
 from netsync.db import SessionLocal
+from netsync.heartbeat import STATUS_KEY as HEARTBEAT_KEY, HeartbeatService, beat
 from netsync.models import Device, Role
 from netsync.plugins import settings as plugin_settings
 from netsync.plugins.base import BackgroundService, Plugin
@@ -166,6 +167,10 @@ SETTINGS = [
     _f("alert_skip_acknowledged", "No notifications for acknowledged problems", "bool", "Alerting", "Notifications",
        "An acknowledged problem that changes state (WARN ↔ CRIT) stays quiet; its recovery is still sent."),
     _f("alert_skip_downtime", "No notifications during scheduled downtime", "bool", "Alerting", "Notifications"),
+    _f("heartbeat_url", "Signal address (ping URL)", "secret", "Alerting", "Outside alert",
+       "NETsync calls this address every minute while it works. When the calls stop (power cut, no internet, NETsync "
+       "stuck), the outside service warns you. Works with Healthchecks.io, Uptime Kuma (push) and similar. Empty = off.",
+       placeholder="https://hc-ping.com/..."),
     # ---- Authentication
     _f("session_hours", "Stay signed in for (hours)", "number", "Authentication", "Sessions",
        "How long a sign-in lasts before asking for the password again.", min=1, max=720),
@@ -211,6 +216,7 @@ DEFAULTS = {
     "autodiscovery_block_platform_regex": "\n".join([r"/^Not received$/", r"/^SIP\-CP\d+/"]),
     "ports_monitor_up_only": True, "entity_missing_discoveries": 2,
     "alert_confirm_checks": 2, "alert_crit_now": True, "alert_skip_acknowledged": True, "alert_skip_downtime": True,
+    "heartbeat_url": "",
     "session_hours": 12, "login_lockout_attempts": 5, "login_lockout_minutes": 15,
     "snmp_timeout": 2.0, "snmp_retries": 1, "public_url": "",
 }
@@ -309,6 +315,9 @@ def validate(cfg: dict[str, Any]) -> None:
     url = (cfg.get("public_url") or "").strip()
     if url and not re.match(r"^https?://[^\s/]+", url):
         raise ValueError("NETsync address must start with http:// or https://")
+    beat_url = (cfg.get("heartbeat_url") or "").strip()
+    if beat_url and not re.match(r"^https?://[^\s/]+\S*$", beat_url):
+        raise ValueError("Signal address must be one address starting with http:// or https://")
 
 
 # ------------------------------------------------------------------------------- reading the settings
@@ -603,6 +612,23 @@ async def autodiscovery_run(session: Session):
     return {"ok": True, "message": "Scan started; new devices appear in a minute or two."}
 
 
+@router.get("/heartbeat", dependencies=[require(Role.ADMIN)])
+async def heartbeat_status():
+    """Last signal sent to the outside service: {on, ts, ok, error, last_ok}."""
+    on = bool(((await get()).get("heartbeat_url") or "").strip())
+    return {"on": on, **(json.loads(await redis().get(HEARTBEAT_KEY) or "{}") if on else {})}
+
+
+@router.post("/heartbeat/test", dependencies=[require(Role.ADMIN)])
+async def heartbeat_test(session: Session):
+    _, cfg = await plugin_settings.get_settings(session, plugin)
+    url = (cfg.get("heartbeat_url") or "").strip()
+    if not url:
+        return {"ok": False, "message": "Save a signal address first"}
+    status = await beat(url)
+    return {"ok": status["ok"], "message": status["error"] or "Signal sent. The outside service should show it now."}
+
+
 @router.post("/ip-type", dependencies=[require(Role.ADMIN)])
 async def ip_type_of(body: dict):
     """Try the IP type rules: {"address": "fe80::1"} → {"type": "link-local"}."""
@@ -645,7 +671,7 @@ plugin = Plugin(
     label="General",
     version="1.1.0",
     description="Branding, discovery rules, autodiscovery, entities, alerting, sign-in and network options",
-    services=[AutodiscoveryService()],
+    services=[AutodiscoveryService(), HeartbeatService()],
     router=router,
     builtin=True,
     settings=SETTINGS,
