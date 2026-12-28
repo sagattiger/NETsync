@@ -27,7 +27,7 @@ OPTIONAL = ("probe_id", "colors", "labels", "logo", "cols", "height", "h", "comp
             "style", "metric", "stat", "window", "caption", "min", "max", "warn", "crit", "items", "count",
             "limit", "probe_ids", "crowdsec_ids", "center", "zoom", "map_style", "hide_sites")
 WIDGET_TYPES = ("graph", "device", "problems", "services", "uptime", "kpi", "gauge", "rings", "donut", "bars",
-                "crowdsec", "ddos")
+                "crowdsec", "ddos", "wan")
 SIZE_COLS = {"s": 4, "m": 6, "l": 12}
 
 
@@ -74,6 +74,7 @@ class Widget(BaseModel):
     type: Literal["graph", "device", "problems", "services", "uptime", "kpi", "gauge", "rings", "donut", "bars",
                   "crowdsec",  # bans from the CrowdSec plugin's sources
                   "ddos",  # attacks mitigated and addresses blocked on MikroTik (proxies plugin)
+                  "wan",  # internet links side by side (wan plugin); staff only, left out of public pages
                   # Home page widgets
                   "hero", "strip", "map", "dashboards", "glance", "pinned", "insights", "problem_counts"]
     title: str = Field("", max_length=128)

@@ -118,7 +118,7 @@ export default function Backups() {
                   </select>
                 </div>}>
                 {!shown.length ? <Empty>{guests.length ? "Nothing matches." : "No guests read yet."}</Empty> : (
-                  <table className="table w-full">
+                  <table className="tbl">
                     <thead><tr>
                       <th>State</th><th>Guest</th><th className={hideMd}>Node</th><th className={hideSm}>Job</th>
                       <th>Newest backup</th><th className={hideMd}>Copies</th><th className={hideMd}>Kept</th>

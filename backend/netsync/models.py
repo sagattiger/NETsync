@@ -810,6 +810,21 @@ class IpBlock(Base):
     looked_up: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class WanSpan(Base):
+    """A period of a WAN link (plugin wan): "active" while it carried the internet traffic, "down" while it was out."""
+
+    __tablename__ = "wan_spans"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8))  # active | down
+    interface: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(64))  # the link's name at that time
+    note: Mapped[str] = mapped_column(String(200), default="")
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)  # empty = now
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # last reading that confirmed it
+
+
 class MitigationDay(Base):
     """Attacks and blocks of one local day, kept for good (ip_blocks only keeps 90 days): the all-time totals of the
     DDoS protection widget (plugin proxies, mitigation.py)."""

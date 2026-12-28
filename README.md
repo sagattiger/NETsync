@@ -19,6 +19,7 @@ service states, threshold rules, problem views, acknowledgements, downtimes and 
   detection: [docs/OPTANE-SWAP.md](docs/OPTANE-SWAP.md). TCP retransmissions by type:
   [docs/TCP-RETRANSMITS.md](docs/TCP-RETRANSMITS.md)
 - **Reverse proxies** (Zoraxy, Traefik): sites, backends, requests, certificates, attack detection, see [docs/PROXIES.md](docs/PROXIES.md)
+- **WAN links**: the internet links of a MikroTik router side by side, failover history and alerts, see [docs/WAN.md](docs/WAN.md)
 - **Network topology**: a live diagram built without LLDP (MikroTik neighbours, MAC address and ARP tables,
   subnets, Proxmox guests), traffic on every link, alert bubbles, editable by admins, see [docs/TOPOLOGY.md](docs/TOPOLOGY.md)
 - **Housekeeping**: every poll for 30 days, hourly averages for 1 year, daily averages for 5 years,

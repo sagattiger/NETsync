@@ -22,6 +22,7 @@ const TYPES: [WidgetType, string, string][] = [
   ["bars", "Top bars", "Top interfaces or probes by value"],
   ["crowdsec", "CrowdSec", "Blocked attackers: total, new bans per day, top reasons"],
   ["ddos", "DDoS protection", "Attacks mitigated and addresses blocked on MikroTik, all time, with countries"],
+  ["wan", "WAN links", "Your internet links: which is in use, traffic, latency and loss"],
   ["map", "World map", "Devices and sites on a map, by state"],
   ["hero", "Welcome", "Greeting, search and shortcuts"],
   ["strip", "Shortcuts strip", "Syslog, API, AI, plugins, GitHub"],
@@ -32,7 +33,7 @@ const TYPES: [WidgetType, string, string][] = [
   ["problem_counts", "Problem counters", "Active, unhandled, critical, new and resolved (24h)"],
 ];
 /** Widgets that need no device, metric or probe. */
-const STANDALONE = new Set(["crowdsec", "ddos", "map", "hero", "strip", "glance", "dashboards", "pinned", "insights", "problem_counts"]);
+const STANDALONE = new Set(["crowdsec", "ddos", "wan", "map", "hero", "strip", "glance", "dashboards", "pinned", "insights", "problem_counts"]);
 
 /** Presets a widget type can read. */
 function presetFilter(type: WidgetType): (p: Preset) => boolean {
@@ -200,7 +201,7 @@ export default function WidgetEditor({ initial, isPublic, onSave, onClose }: {
     if (isProbe) { out.device_id = null; out.component_id = null; } else out.probe_id = null;
     if (w.type !== "graph") { out.labels = null; out.style = null; }
     if (w.type !== "graph" && w.type !== "uptime" && w.type !== "kpi") { out.colors = null; }
-    if (w.type !== "graph" && w.type !== "uptime" && w.type !== "crowdsec" && w.type !== "ddos") { out.compact = null; }
+    if (w.type !== "graph" && w.type !== "uptime" && w.type !== "crowdsec" && w.type !== "ddos" && w.type !== "wan") { out.compact = null; }
     if (w.type === "uptime" || uptimeKpi || ["rings", "donut", "problems", "services", "device"].includes(w.type) || STANDALONE.has(w.type)) out.preset = null;
     if (STANDALONE.has(w.type)) { out.device_id = null; out.component_id = null; out.probe_id = null; }
     if (w.type !== "map") { out.center = null; out.zoom = null; out.map_style = null; out.hide_sites = null; }
@@ -365,6 +366,17 @@ export default function WidgetEditor({ initial, isPublic, onSave, onClose }: {
         )}
 
         {w.type === "crowdsec" && <CrowdSecOptions w={w} set={set} />}
+
+        {w.type === "wan" && (
+          <div className="space-y-2">
+            <label className="flex items-center gap-2.5 cursor-pointer select-none text-sm text-fg">
+              <input type="checkbox" checked={!!w.compact} onChange={(e) => set({ compact: e.target.checked || null })} />
+              Compact: only state and traffic
+            </label>
+            <div className="text-xs text-muted">The links are set up on the WAN links page. Only your team sees this widget:
+              customers and public pages don't.</div>
+          </div>
+        )}
 
         {w.type === "ddos" && (
           <div>
