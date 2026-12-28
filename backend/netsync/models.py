@@ -810,6 +810,23 @@ class IpBlock(Base):
     looked_up: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class ConfigVersion(Base):
+    """One version of a router's configuration (plugin configs): kept while nothing changes, a new row when it does."""
+
+    __tablename__ = "config_versions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    router_id: Mapped[int | None] = mapped_column(ForeignKey("block_routers.id", ondelete="SET NULL"), index=True)
+    router: Mapped[str] = mapped_column(String(64))  # its name, for when the router is removed from NETsync
+    taken_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # last copy that was the same
+    sha256: Mapped[str] = mapped_column(String(64))
+    content_enc: Mapped[str] = mapped_column(Text)  # Fernet-encrypted text, secrets already left out
+    lines: Mapped[int] = mapped_column(Integer, default=0)
+    version: Mapped[str] = mapped_column(String(32), default="")  # RouterOS version
+    change: Mapped[dict] = mapped_column(JSON, default=dict)  # {added, removed, sections} against the version before
+
+
 class WanSpan(Base):
     """A period of a WAN link (plugin wan): "active" while it carried the internet traffic, "down" while it was out."""
 

@@ -56,7 +56,7 @@ function Palette({ initial, onClose }: { initial: string; onClose: () => void })
       ...(me?.customer ? [] : [["Threshold rules", "/setup/rules", "sliders"], ["Plugins & nodes", "/setup/plugins", "puzzle"],
         ["IP Book", "/ipbook", "network"], ["WAN links", "/wan", "router"], ["Proxies", "/proxies", "globe"], ["Topology", "/topology", "network"]]),
       ["Profile & settings", "/profile", "user"], ["About", "/about", "info"],
-      ...(me?.role === "admin" ? [["Notifications", "/setup/notifications", "bell"], ["Users & groups", "/setup/users", "users"],
+      ...(me?.role === "admin" ? [["Router configs", "/configs", "note"], ["Notifications", "/setup/notifications", "bell"], ["Users & groups", "/setup/users", "users"],
         ["AI assistant settings", "/setup/plugins?configure=ai", "sparkles"], ["API tokens", "/settings/general/api-tokens", "lock"]] : []),
     ].map(([label, path, icon]) => ({ id: `p:${path}`, group: "Go to", label, icon, path, run: go(path) }));
     const actions: Item[] = [

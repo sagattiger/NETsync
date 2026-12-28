@@ -12,6 +12,7 @@ PROBLEM_TYPES: list[tuple[str, str, set[str]]] = [
     ("disk", "Disk / storage", {"storage_used"}),
     ("port", "Ports / interfaces", {"if"}),
     ("wan", "Internet links (failover, outage)", {"wan_link", "wan_active"}),
+    ("config", "Router configuration (changed, copy late)", {"config_backup"}),
     ("network_errors", "Network errors (TCP, UDP)", {"tcp_retrans", "udp_errors"}),
     ("hardware", "Hardware (temperature, fans, power)", {"temperature", "fan", "psu", "voltage", "current", "power"}),
     ("reboot", "Reboots / uptime", {"uptime"}),
