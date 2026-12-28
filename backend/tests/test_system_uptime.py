@@ -1,4 +1,5 @@
 """Only a restart of the device is a reboot, not a restart of its SNMP service."""
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace as NS
 
 import pytest
@@ -25,7 +26,7 @@ class FakeSnmp:
 
 async def check(previous, snmp):
     device = NS(uptime=previous)
-    result = await system.SystemModule().poll(NS(device=device, snmp=snmp))
+    result = await system.SystemModule().poll(NS(device=device, snmp=snmp, components=lambda kind: []))
     return result.checks[0], device.uptime
 
 
@@ -56,3 +57,20 @@ async def test_counter_that_starts_over_after_497_days_is_no_reboot():
 async def test_no_answer_still_marks_the_device_down():
     with pytest.raises(SnmpTimeout):
         await check(DAY, FakeSnmp(service=0, timeout=True))
+
+
+async def test_a_reboot_stays_a_warning_long_enough_for_an_alert():
+    now = datetime.now(UTC)
+
+    async def at(uptime, previous, age=timedelta(days=9), **ctx):
+        device = NS(uptime=previous, created_at=now - age)
+        ctx = {"components": lambda kind: [], "now": now, **ctx}
+        r = await system.SystemModule().poll(NS(device=device, snmp=FakeSnmp(uptime, uptime), **ctx))
+        return r.checks[0]
+
+    assert (await at(400, 100)).state == State.WARN  # the second poll after the restart
+    assert (await at(1300, 1000)).state == State.OK
+    assert (await at(400, 100, age=timedelta(seconds=200))).state == State.OK  # just added to NETsync
+    with_host = await at(100, 5 * DAY, restarted_with_host=True)
+    assert with_host.state == State.OK and "rebooted" in with_host.output
+    assert (await at(100, 5 * DAY, components=lambda kind: [1])).state == State.OK  # "Last restart" tells it

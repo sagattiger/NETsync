@@ -5,6 +5,7 @@ import ipaddress
 import re
 import socket
 import time
+from datetime import timedelta
 
 from netsync.models import State
 from netsync.plugins.base import CheckResult, DeviceContext, MetricSample, Module, PollResult
@@ -18,6 +19,7 @@ SYS_UPTIME = "1.3.6.1.2.1.1.3.0"  # of the SNMP service on Linux: starts over wh
 HR_UPTIME = "1.3.6.1.2.1.25.1.1.0"  # HOST-RESOURCES hrSystemUptime: of the device itself
 UPTIME_WRAP = 2**32 // 100  # both count hundredths in 32 bits and start over after 497 days
 WRAP_MARGIN = 3600
+REBOOT_WARN = 1200  # seconds a restart stays a warning
 SYS_CONTACT = "1.3.6.1.2.1.1.4.0"
 SYS_NAME = "1.3.6.1.2.1.1.5.0"
 SYS_LOCATION = "1.3.6.1.2.1.1.6.0"
@@ -162,14 +164,20 @@ class SystemModule(Module):
         previous = ctx.device.uptime
         ctx.device.uptime = uptime
 
-        rebooted = previous is not None and uptime < previous < UPTIME_WRAP - WRAP_MARGIN
+        # Stays a warning for a few polls: one alone never lasts long enough for an alert. A guest that came back with
+        # its host is not news, and where the health script runs, "Last restart" tells the cause.
+        created = getattr(ctx.device, "created_at", None)
+        known = created is not None and created < ctx.now - timedelta(seconds=uptime)
+        rebooted = (previous is not None and uptime < previous < UPTIME_WRAP - WRAP_MARGIN) or (
+            known and previous is not None and uptime < REBOOT_WARN and previous < UPTIME_WRAP - WRAP_MARGIN)
+        quiet = getattr(ctx, "restarted_with_host", False) or bool(ctx.components("health"))
         return PollResult(
             metrics=[MetricSample("uptime", uptime), MetricSample("snmp_response_ms", response_ms)],
             checks=[
                 CheckResult(
                     check="uptime",
                     name="Uptime",
-                    state=State.WARN if rebooted else State.OK,
+                    state=State.WARN if rebooted and not quiet else State.OK,
                     output=("Device rebooted, " if rebooted else "") + f"up {fmt_uptime(uptime)}",
                     value=uptime,
                     unit="s",

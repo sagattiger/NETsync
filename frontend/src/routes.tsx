@@ -24,6 +24,7 @@ import CrowdSec from "./pages/CrowdSec";
 import Backups from "./pages/Backups";
 import Wan from "./pages/Wan";
 import Configs from "./pages/Configs";
+import Health from "./pages/Health";
 import Proxies from "./pages/Proxies";
 import IpBook from "./pages/ipbook/IpBook";
 import Dashboards from "./pages/dashboards/Dashboards";
@@ -50,6 +51,7 @@ export const pageRoutes = (
     <Route path="/backups" element={<Backups />} />
     <Route path="/wan" element={<Wan />} />
     <Route path="/configs" element={<Configs />} />
+    <Route path="/health" element={<Health />} />
     <Route path="/proxies" element={<Proxies />} />
     <Route path="/topology" element={<Suspense fallback={null}><Topology /></Suspense>} />
     <Route path="/topology/map" element={<Suspense fallback={null}><TopologyMap /></Suspense>} />

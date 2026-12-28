@@ -827,6 +827,19 @@ class ConfigVersion(Base):
     change: Mapped[dict] = mapped_column(JSON, default=dict)  # {added, removed, sections} against the version before
 
 
+class DeviceGap(Base):
+    """A period without measurements of a device (plugin health): it was off, or NETsync was."""
+
+    __tablename__ = "device_gaps"
+    __table_args__ = (UniqueConstraint("device_id", "back_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"))
+    gone_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # last measurement before
+    back_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # first one after
+    booted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # when the device itself had started
+
+
 class WanSpan(Base):
     """A period of a WAN link (plugin wan): "active" while it carried the internet traffic, "down" while it was out."""
 

@@ -205,6 +205,7 @@ async def poll_device(session: AsyncSession, device: Device) -> list[tuple[int, 
     snmp = SnmpClient.for_device(device)
     components = await load_components(session, device)
     ctx = DeviceContext(device, snmp, components, now)
+    ctx.host = await session.get(Device, device.hypervisor_id) if device.hypervisor_id else None
     metrics: list[MetricSample] = []
     checks: list[CheckResult] = []
     by_key = {(c.kind, c.index): c for c in components}

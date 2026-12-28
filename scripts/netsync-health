@@ -1,0 +1,39 @@
+#!/bin/sh
+# Server health for NETsync: time sync, how the last restart happened, and the SMART health of the disks.
+# Run as root by netsync-health.timer; snmpd only shows the file. Changes nothing. See docs/SERVER-HEALTH.md
+export LC_ALL=C
+dir=/run/netsync; out=$dir/health.txt
+mkdir -p "$dir" && chmod 755 "$dir" || exit 1
+tmp=$(mktemp "$dir/.health.XXXXXX") || exit 1
+trap 'rm -f "$tmp"' EXIT
+{
+  echo "netsync-health 1"
+  echo "at $(cut -d. -f1 /proc/uptime)"
+  echo "sync $(timedatectl show -p NTPSynchronized --value 2>/dev/null || echo unknown)"
+  # A clean restart ends with systemd reaching its shutdown target; after a power cut or a crash that line is missing.
+  if ! journalctl -b -1 -n 1 -o cat --no-pager >/dev/null 2>&1; then echo "restart unknown"
+  elif journalctl -b -1 _PID=1 -n 200 -o cat --no-pager 2>/dev/null |
+    grep -qE 'Reached target.*(System Reboot|System Power Off|System Shutdown|System Halt)'; then echo "restart clean"
+  else echo "restart unclean"; fi
+  if command -v smartctl >/dev/null; then
+    for d in $(lsblk -dno NAME,TYPE | awk '$2=="disk" && $1 ~ /^(sd|nvme)/ {print $1}'); do
+      timeout 20 smartctl -i -H -A "/dev/$d" 2>/dev/null | awk -v dev="$d" '
+        function num(s) { gsub(/[,%]/, "", s); return s + 0 }
+        /^(Device Model|Model Number|Product):/ { sub(/^[^:]*: */, ""); model = $0 }
+        /^Serial [Nn]umber:/ { serial = $NF }
+        /overall-health self-assessment|^SMART Health Status:/ { health = ($NF == "PASSED" || $NF == "OK") ? "ok" : "failed" }
+        $2 == "Reallocated_Sector_Ct" { v = v " realloc=" num($10) }
+        $2 == "Current_Pending_Sector" { v = v " pending=" num($10) }
+        $2 == "Offline_Uncorrectable" { v = v " uncorrectable=" num($10) }
+        $2 == "Power_On_Hours" { v = v " hours=" num($10) }
+        /^Critical Warning:/ { if ($NF != "0x00") v = v " critical=1" }
+        /^Available Spare:/ { v = v " spare=" num($NF) }
+        /^Available Spare Threshold:/ { v = v " spare_min=" num($NF) }
+        /^Percentage Used:/ { v = v " used=" num($NF) }
+        /^Power On Hours:/ { v = v " hours=" num($NF) }
+        /^Media and Data Integrity Errors:/ { v = v " media=" num($NF) }
+        END { if (health) { gsub(/\|/, " ", model); print "disk " dev "|" serial "|" model "|" health "|" substr(v, 2) } }'
+    done
+  fi
+} >"$tmp"
+chmod 644 "$tmp" && mv "$tmp" "$out"

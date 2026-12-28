@@ -34,6 +34,7 @@ DEFAULT_LEVELS: dict[str, Levels] = {
     "udp_errors": Levels(5, 50),  # received datagrams dropped per second
     "proxy_errors": Levels(10, 30),  # % of requests a reverse proxy answered with 5xx
     "proxy_cert": Levels(14, 3, "below"),  # days until a reverse proxy's next certificate expires
+    "clock": Levels(30, 300),  # seconds a clock is wrong
     "temperature": Levels(70, 85),  # sensor °C (LM-SENSORS-MIB)
 }
 

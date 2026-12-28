@@ -54,7 +54,7 @@ function Palette({ initial, onClose }: { initial: string; onClose: () => void })
       ["Overview", "/", "grid"], ["Dashboards", "/dashboards", "palette"], ["Problems", "/problems", "alert"],
       ["Devices", "/devices", "server"], ["Probes", "/probes", "pulse"], ["Syslog", "/syslog", "list"],
       ...(me?.customer ? [] : [["Threshold rules", "/setup/rules", "sliders"], ["Plugins & nodes", "/setup/plugins", "puzzle"],
-        ["IP Book", "/ipbook", "network"], ["WAN links", "/wan", "router"], ["Proxies", "/proxies", "globe"], ["Topology", "/topology", "network"]]),
+        ["IP Book", "/ipbook", "network"], ["WAN links", "/wan", "router"], ["Server health", "/health", "shield"], ["Proxies", "/proxies", "globe"], ["Topology", "/topology", "network"]]),
       ["Profile & settings", "/profile", "user"], ["About", "/about", "info"],
       ...(me?.role === "admin" ? [["Router configs", "/configs", "note"], ["Notifications", "/setup/notifications", "bell"], ["Users & groups", "/setup/users", "users"],
         ["AI assistant settings", "/setup/plugins?configure=ai", "sparkles"], ["API tokens", "/settings/general/api-tokens", "lock"]] : []),

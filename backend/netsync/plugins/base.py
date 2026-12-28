@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, ClassVar
 
 if TYPE_CHECKING:
@@ -89,7 +89,21 @@ class DeviceContext:
         self.device = device
         self.snmp = snmp
         self.now = now
+        self.host: Device | None = None  # the Proxmox host running this guest
         self._components = components
+
+    @property
+    def restarted_with_host(self) -> bool:
+        """A guest that started because its Proxmox host did (after the system module has read the uptime). True as well
+        while the host has not been measured since the guest started: the next poll knows."""
+        h = self.host
+        if h is None or self.device.uptime is None:
+            return False
+        guest_boot = self.now - timedelta(seconds=self.device.uptime)
+        if h.last_polled is None or h.uptime is None or h.last_polled < guest_boot:
+            return True
+        host_boot = h.last_polled - timedelta(seconds=h.uptime)
+        return -timedelta(minutes=5) <= guest_boot - host_boot <= timedelta(minutes=30)
 
     def components(self, kind: str) -> list[Component]:
         return [c for c in self._components if c.kind == kind and c.enabled and not c.deleted]
