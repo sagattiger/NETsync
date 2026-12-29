@@ -36,3 +36,8 @@ def test_routeros_bsd_format():
 
 def test_garbage():
     assert parse("hello")["message"] == "hello"
+
+
+def test_zero_bytes_are_dropped():
+    assert parse("<13>app: a\x00b\x00")["message"] == "ab"
+    assert "\x00" not in str(parse("\x00\x01probe\x00"))

@@ -22,6 +22,7 @@ EXTRA = (22, 23, 2323, 2375, 2376, 2379, 3333, 4444, 5432, 5555, 5672, 6379, 644
 TOP = 1000
 HOST_TIMEOUT_MIN = 20
 MAX_TEXT = 300
+MAX_SCRIPT = 4000  # nmap prints a script's fields in any order: cut late, or the telling one can be missing
 
 
 def private_ip(value: object) -> str:
@@ -58,8 +59,8 @@ def command(ip: str, ports: str, rate: int) -> list[str]:
             *(["-6"] if ":" in ip else []), ip]
 
 
-def _text(value: str | None) -> str:
-    return "".join(c if c.isprintable() else " " for c in value or "").strip()[:MAX_TEXT]
+def _text(value: str | None, limit: int = MAX_TEXT) -> str:
+    return "".join(c if c.isprintable() else " " for c in value or "").strip()[:limit]
 
 
 def parse(xml: str) -> dict:
@@ -82,7 +83,7 @@ def parse(xml: str) -> dict:
         g = (lambda k: _text(svc.get(k))) if svc is not None else (lambda k: "")
         ports.append({"port": int(p.get("portid", 0)), "service": g("name"), "product": g("product"),
                       "version": g("version"), "tls": g("tunnel") == "ssl", "probed": g("method") == "probed",
-                      "scripts": {s.get("id", ""): _text(s.get("output")) for s in p.iterfind("script")
+                      "scripts": {s.get("id", ""): _text(s.get("output"), MAX_SCRIPT) for s in p.iterfind("script")
                                   if s.get("id") in SCRIPTS}})
     return {"ports": ports, "timed_out": host.get("timedout") == "true"}
 

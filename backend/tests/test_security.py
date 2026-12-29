@@ -50,6 +50,8 @@ def test_parse():
     assert not got["timed_out"] and len(got["ports"]) == 1
     p = got["ports"][0]
     assert p["port"] == 6379 and p["probed"] and p["scripts"] == {"redis-info": "Version: 7.2"}
+    late = XML.format(host="", exit="success").replace("Version: 7.2&#xa;", "Module: x&#xa;" * 60 + "Version: 7.2&#xa;")
+    assert "Version" in scanner.parse(late)["ports"][0]["scripts"]["redis-info"]
     assert scanner.parse(XML.format(host='timedout="true"', exit="success"))["timed_out"]
     for bad in ("", "<nmaprun/>", XML.format(host="", exit="error")):
         with pytest.raises(ValueError):

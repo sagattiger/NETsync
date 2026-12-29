@@ -17,7 +17,7 @@
     {
       "name": "nmap",
       "title": "Nmap scanner",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "NETsync",
       "icon": "shield",
       "description": "Looks for open ports and the services behind them on your devices and the live addresses of the IP Book. The Security page shows what it found and warns about weak or forbidden services. It only connects to private addresses, never guesses passwords and changes nothing.",

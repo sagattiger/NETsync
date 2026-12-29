@@ -18,7 +18,7 @@ log = logging.getLogger("netsync.nmap")
 PARALLEL = 2
 KEEP_S = 24 * 3600
 
-plugin = NetsyncPlugin("nmap", version="1.0.0", permissions=["scan"],
+plugin = NetsyncPlugin("nmap", version="1.0.1", permissions=["scan"],
                        description="Finds open ports and the services behind them on your own private addresses")
 app = plugin.app()
 job: dict[str, Any] | None = None

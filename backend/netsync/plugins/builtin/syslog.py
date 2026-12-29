@@ -28,7 +28,7 @@ ROUTEROS = re.compile(
 
 
 def parse(raw: str) -> dict:
-    raw = raw.strip()
+    raw = raw.replace("\x00", "").strip()  # the database refuses a zero byte, and the whole batch with it
     if m := RFC5424.match(raw):
         pri, _ts, host, app, _pid, _msgid, _sd, msg = m.groups()
         return {"pri": int(pri), "hostname": None if host == "-" else host,
@@ -92,7 +92,8 @@ class SyslogService(BackgroundService):
                 rows.append({
                     "time": now, "device_id": device_id, "source_ip": ip,
                     "facility": p["pri"] >> 3, "severity": p["pri"] & 7,
-                    "hostname": p["hostname"], "program": p["program"], "message": p["message"][:8192],
+                    "hostname": (p["hostname"] or "")[:255] or None, "program": (p["program"] or "")[:128] or None,
+                    "message": p["message"][:8192],
                 })
             try:
                 async with SessionLocal() as s:
