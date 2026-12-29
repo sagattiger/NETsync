@@ -40,7 +40,7 @@ NETsync shows *not checked* instead of claiming it is up. HTTP services are read
 | Service | State |
 |---|---|
 | API | CRIT when the proxy can't be read |
-| Site *name* | WARN when some of its backends are down, CRIT when all are |
+| Site *name* | WARN when some of its backends are down, CRIT when all are. With Zoraxy, a home page that answers HTTP 404 counts as up |
 | Server errors | share of 5xx answers since the last read: WARN 10 %, CRIT 30 %, from 20 requests on |
 | Certificates | days until the next one expires: WARN 14, CRIT 3. Expired for over 30 days counts as not in use |
 | Configuration | WARN when Traefik refuses a router or service |

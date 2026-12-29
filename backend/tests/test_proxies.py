@@ -386,3 +386,17 @@ def test_address_is_cleaned():
     for bad in ("ftp://t.test", "http://u:p@t.test", "http://t.test/?a=1"):
         with pytest.raises(ValueError):
             body(url=bad)
+
+
+def test_zoraxy_404_home_page_counts_as_up():
+    """An API without a home page: the server answered, so it is up. Server errors and no answer stay down."""
+    def site(record):
+        raw = {"summary": {"TotalRequest": 1}, "hosts": [{"RootOrMatchingDomain": "api.example.com",
+               "ActiveOrigins": [{"OriginIpOrDomain": "192.0.2.10:80"}]}], "uptime": {"api.example.com": [record]}}
+        return logic.zoraxy(raw)["sites"][0]
+
+    s = site({"Online": False, "StatusCode": 404, "Latency": 5})
+    assert s["backends"][0]["up"] is True and s["backends"][0]["code"] == 404
+    assert logic.site_state(s) == ("up", "1 of 1 backends up, 5 ms (home page answers HTTP 404)")
+    for code in (0, 403, 500, 502):
+        assert logic.site_state(site({"Online": False, "StatusCode": code, "Latency": 5}))[0] == "down"

@@ -108,7 +108,9 @@ def zoraxy(raw: dict) -> dict:
         r = last.get(uptime_id.lower())
         if r is None:
             return {"target": target, "up": None, "code": None, "ms": None}
-        return {"target": target, "up": bool(r.get("Online")), "code": int(num(r.get("StatusCode"))) or None,
+        code = int(num(r.get("StatusCode"))) or None
+        # Zoraxy asks for the home page and calls a 404 offline; an API without a home page did answer, so it is up
+        return {"target": target, "up": bool(r.get("Online")) or code == 404, "code": code,
                 "ms": num(r.get("Latency")) or None}
 
     sites = []
@@ -295,7 +297,8 @@ def site_state(site: dict) -> tuple[str, str] | None:
     down = [b for b in known if not b["up"]]
     if not down:
         ms = [b["ms"] for b in known if b["ms"] is not None]
-        return "up", f"{len(known)} of {len(known)} backends up" + (f", {max(ms):.0f} ms" if ms else "")
+        no_home = " (home page answers HTTP 404)" if any(b["code"] == 404 for b in known) else ""
+        return "up", f"{len(known)} of {len(known)} backends up" + (f", {max(ms):.0f} ms" if ms else "") + no_home
     names = ", ".join(b["target"] + (f" (HTTP {b['code']})" if b["code"] else "") for b in down[:5])
     return ("down" if len(down) == len(known) else "part"), f"{len(down)} of {len(known)} backends down: {names}"
 
