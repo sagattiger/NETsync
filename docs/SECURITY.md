@@ -19,6 +19,9 @@ It works in two ways:
 3. **Scan now**, then go through the findings. Use **Mark as expected** for what is meant to be there: it sends no more
    alerts, unless it gets more serious.
 
+The **Security** widget shows the open findings and ports on a dashboard. Only admins see its content; public pages leave it
+out.
+
 To review a first scan in peace, turn *Send alerts* off before it and on afterwards.
 
 ## Port scan

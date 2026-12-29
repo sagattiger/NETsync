@@ -281,3 +281,13 @@ def test_life_of_a_finding():
     import asyncio
 
     asyncio.run(_life())
+
+
+def test_widget_is_saved_but_never_public():
+    from netsync.api.dashboards import Widget
+    from netsync.api.public import build_payload
+
+    w = Widget(id="s", type="security", limit=8, compact=True)
+    assert w.type == "security" and w.limit == 8
+    dash = SimpleNamespace(id=1, name="x", public_name=None, description=None, widgets=[w.model_dump()])
+    assert build_payload(dash, "24h", {}, [], {}, {})["widgets"] == []

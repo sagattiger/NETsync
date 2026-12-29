@@ -23,6 +23,7 @@ const TYPES: [WidgetType, string, string][] = [
   ["crowdsec", "CrowdSec", "Blocked attackers: total, new bans per day, top reasons"],
   ["ddos", "DDoS protection", "Attacks mitigated and addresses blocked on MikroTik, all time, with countries"],
   ["wan", "WAN links", "Your internet links: which is in use, traffic, latency and loss"],
+  ["security", "Security", "Weak services, signs of abuse and open ports, from the port scan"],
   ["map", "World map", "Devices and sites on a map, by state"],
   ["hero", "Welcome", "Greeting, search and shortcuts"],
   ["strip", "Shortcuts strip", "Syslog, API, AI, plugins, GitHub"],
@@ -33,7 +34,7 @@ const TYPES: [WidgetType, string, string][] = [
   ["problem_counts", "Problem counters", "Active, unhandled, critical, new and resolved (24h)"],
 ];
 /** Widgets that need no device, metric or probe. */
-const STANDALONE = new Set(["crowdsec", "ddos", "wan", "map", "hero", "strip", "glance", "dashboards", "pinned", "insights", "problem_counts"]);
+const STANDALONE = new Set(["crowdsec", "ddos", "wan", "security", "map", "hero", "strip", "glance", "dashboards", "pinned", "insights", "problem_counts"]);
 
 /** Presets a widget type can read. */
 function presetFilter(type: WidgetType): (p: Preset) => boolean {
@@ -201,7 +202,7 @@ export default function WidgetEditor({ initial, isPublic, onSave, onClose }: {
     if (isProbe) { out.device_id = null; out.component_id = null; } else out.probe_id = null;
     if (w.type !== "graph") { out.labels = null; out.style = null; }
     if (w.type !== "graph" && w.type !== "uptime" && w.type !== "kpi") { out.colors = null; }
-    if (w.type !== "graph" && w.type !== "uptime" && w.type !== "crowdsec" && w.type !== "ddos" && w.type !== "wan") { out.compact = null; }
+    if (w.type !== "graph" && w.type !== "uptime" && w.type !== "crowdsec" && w.type !== "ddos" && w.type !== "wan" && w.type !== "security") { out.compact = null; }
     if (w.type === "uptime" || uptimeKpi || ["rings", "donut", "problems", "services", "device"].includes(w.type) || STANDALONE.has(w.type)) out.preset = null;
     if (STANDALONE.has(w.type)) { out.device_id = null; out.component_id = null; out.probe_id = null; }
     if (w.type !== "map") { out.center = null; out.zoom = null; out.map_style = null; out.hide_sites = null; }
@@ -212,7 +213,7 @@ export default function WidgetEditor({ initial, isPublic, onSave, onClose }: {
     else { out.device_id = null; out.component_id = null; out.probe_id = null; }
     if (w.type !== "donut") out.count = null;
     if (w.type !== "crowdsec") out.crowdsec_ids = null;
-    if (w.type !== "bars") { if (w.type !== "crowdsec" && w.type !== "ddos") out.limit = null; out.probe_ids = null; }
+    if (w.type !== "bars") { if (w.type !== "crowdsec" && w.type !== "ddos" && w.type !== "security") out.limit = null; out.probe_ids = null; }
     else { out.component_id = null; if (probeBars) { out.device_id = null; out.probe_id = null; } else out.probe_ids = null; }
     if (w.type === "kpi" && out.colors) out.colors = out.colors.slice(0, 1);
     if (out.labels) out.labels = Object.fromEntries(Object.entries(out.labels).filter(([k, v]) => series.includes(k) && v.trim()));
@@ -375,6 +376,21 @@ export default function WidgetEditor({ initial, isPublic, onSave, onClose }: {
             </label>
             <div className="text-xs text-muted">The links are set up on the WAN links page. Only your team sees this widget:
               customers and public pages don't.</div>
+          </div>
+        )}
+
+        {w.type === "security" && (
+          <div className="space-y-3">
+            <div>
+              <label className="label">Findings listed</label>
+              <Segmented value={String(w.limit ?? 5)} onChange={(n) => set({ limit: n === "5" ? null : +n })}
+                options={[["3", "3"], ["5", "5"], ["8", "8"], ["10", "10"]]} />
+            </div>
+            <label className="flex items-center gap-2.5 cursor-pointer select-none text-sm text-fg">
+              <input type="checkbox" checked={!!w.compact} onChange={(e) => set({ compact: e.target.checked || null })} />
+              Compact: only the numbers
+            </label>
+            <div className="text-xs text-muted">Only admins see this widget's content. Public pages leave it out.</div>
           </div>
         )}
 

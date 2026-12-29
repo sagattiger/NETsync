@@ -8,21 +8,8 @@ import { Page, PageHeader } from "../components/Layout";
 import PluginSettingsModal from "../components/PluginSettingsModal";
 import { Card, Empty, hideMd, hideSm, Modal, Segmented, StateBadge, stateText, Tile } from "../components/ui";
 import { useMe } from "./probes/shared";
+import { type Finding, type Host, type Port, type SecurityData } from "./SecurityWidget";
 
-interface Finding {
-  id: number; host_key: string; label: string; device_id: number | null; source: "scan" | "traffic"; rule: string; severity: number; title: string;
-  detail: { ips?: string[]; examples?: string[]; addresses?: number; ports?: number[] };
-  first_seen: string; last_seen: string; closed_at: string | null; times: number;
-  accepted_at: string | null; accepted_by: string | null; note: string | null; why: string | null; todo: string | null; law: string | null;
-}
-interface Port { ip: string; port: number; service: string; product: string; version: string; probed: boolean; title: string; exposed: boolean; since: string; new: boolean }
-interface Host { key: string; label: string; device_id: number | null; vmid: number | null; customer: boolean; ips: string[]; ports: Port[]; scanned_at: string | null; error: string | null }
-interface Data {
-  enabled: boolean; alerts: boolean; customers_set: boolean;
-  scan: { on: boolean; hour: number; days: number; installed: boolean; online: boolean; running: boolean; done: number; total: number; ended: string | null; failed: number; error: string | null };
-  traffic: { on: boolean; ok: boolean; at: string | null; error: string | null; router: string | null; connections: number; machines: number };
-  findings: Finding[]; hosts: Host[];
-}
 type View = "findings" | "machines" | "history";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -170,7 +157,7 @@ export default function Security() {
   const [settings, setSettings] = useState(false);
   const view = (["machines", "history"].includes(params.get("view") ?? "") ? params.get("view") : "findings") as View;
   const { data, error } = useQuery({
-    queryKey: ["security"], queryFn: () => api<Data>("/plugins/security"), enabled: admin,
+    queryKey: ["security"], queryFn: () => api<SecurityData>("/plugins/security"), enabled: admin,
     refetchInterval: (query) => (query.state.data?.scan.running ? 5_000 : 30_000),
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["security"] });

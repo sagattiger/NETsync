@@ -16,6 +16,7 @@ import { Preset, usePresets } from "../../presets";
 import { CrowdSecWidget } from "../crowdsec/shared";
 import { DdosWidget } from "../DdosWidget";
 import { WanWidget } from "../WanWidget";
+import { SecurityWidget } from "../SecurityWidget";
 
 export function useDevices() {
   return useQuery({ queryKey: ["devices"], queryFn: () => api<Device[]>("/devices"), refetchInterval: prefs.refreshMs(30_000) }).data ?? [];
@@ -78,6 +79,7 @@ export function autoTitle(w: Widget, devices: Device[], components: Component[],
   if (w.type === "crowdsec") return "CrowdSec · threat protection";
   if (w.type === "ddos") return "DDoS protection";
   if (w.type === "wan") return "WAN links";
+  if (w.type === "security") return "Security";
   if (w.type === "donut") return `${w.device_id ? `${host} · ` : ""}${w.count === "problems" ? "Problems" : "Services"}`;
   if (w.type === "bars") return [host, presetById(w.preset)?.label].filter(Boolean).join(" · ") || "Top";
   if (w.type === "graph") {
@@ -363,6 +365,7 @@ export function WidgetBody({ w, range }: { w: Widget; range: string }) {
   if (w.type === "bars") return <BarsWidget w={w} range={range} />;
   if (w.type === "crowdsec") return <CrowdSecWidget ids={w.crowdsec_ids} limit={w.limit} compact={!!w.compact} />;
   if (w.type === "wan") return <WanWidget compact={!!w.compact} />;
+  if (w.type === "security") return <SecurityWidget limit={w.limit} compact={!!w.compact} />;
   if (w.type === "ddos") return <DdosWidget limit={w.limit} compact={!!w.compact} />;
   if (w.type === "graph") {
     const preset = presetById(w.preset);
