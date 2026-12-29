@@ -105,6 +105,7 @@ def test_forbidden_and_weak_services():
     assert found(port(23, "telnet", probed=False)) == [("cleartext", rules.WARN)]
     assert found(port(1080, "socks5", scripts={"socks-open-proxy": "status: open"})) == [("open_proxy", rules.WARN)]
     assert found(port(22, "ssh", product="OpenSSH", version="7.2p2")) == [("old_version", rules.NOTICE)]
+    assert found(port(22, "ftp", product="vsftpd", version="2.0.8 or later")) == [("cleartext", rules.NOTICE)]
     assert found(port(80, "http", product="Apache httpd", version="2.4.49", exposed=True)) == [("old_version", rules.WARN)]
     assert all(set(r) >= {"why", "todo"} for r in rules.RULES.values())
 

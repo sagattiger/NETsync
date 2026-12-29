@@ -258,7 +258,7 @@ async def finish_scan(cfg: dict, results: dict[str, dict], now: datetime) -> dic
             h.label, h.device_id, h.vmid = m.label[:255], m.device_id, m.vmid
             ips = {*res, *(h.ips or [])}
             h.ips = sorted(ips)
-            h.customer = any(targets.inside(ip, customers) for ip in ips)
+            h.customer = bool(ips) and all(targets.inside(ip, customers) for ip in ips)  # not a router with one leg there
             h.ports = merge_ports(old, fresh, h.scanned_at is None, now) + kept
             h.error = next((str(r["error"])[:300] for r in res.values() if "error" in r),
                            "Took too long: part of the ports is missing" if partial else None)

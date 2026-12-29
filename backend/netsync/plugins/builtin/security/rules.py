@@ -154,7 +154,8 @@ def judge_port(p: dict, exposed: bool) -> list[Found]:
         add("exposed" if exposed else "sensitive", severity if exposed else NOTICE, f"{label} on port {port}, {where}")
     have = version_tuple(p.get("version") or "")
     for prod, fixed, label in OLD:
-        if have and prod in product.lower() and have < fixed:
+        # "2.0.8 or later" only says how old it is at most, not that it is old
+        if have and prod in product.lower() and have < fixed and "or later" not in p["version"]:
             add("old_version", WARN if exposed else NOTICE, f"Old {label} {p['version'].split()[0]} on port {port}, {where}")
     return out
 
