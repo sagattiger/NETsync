@@ -15,6 +15,18 @@
       "docs": "docs/TERMINAL.md"
     },
     {
+      "name": "nmap",
+      "title": "Nmap scanner",
+      "version": "1.0.0",
+      "author": "NETsync",
+      "icon": "shield",
+      "description": "Looks for open ports and the services behind them on your devices and the live addresses of the IP Book. The Security page shows what it found and warns about weak or forbidden services. It only connects to private addresses, never guesses passwords and changes nothing.",
+      "permissions": ["scan"],
+      "memory_mb": 384,
+      "source": {"repo": "sagattiger/NETsync", "ref": "main", "context": "plugins", "dockerfile": "nmap/Dockerfile"},
+      "docs": "docs/SECURITY.md"
+    },
+    {
       "name": "hello",
       "title": "Hello (example)",
       "version": "1.0.0",

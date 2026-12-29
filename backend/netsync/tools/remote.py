@@ -41,6 +41,7 @@ PERMISSIONS = {
     "events": "Receive NETsync events (alerts, recoveries, syslog) as they happen",
     "call:read": "Call NETsync's read-only tools (devices, alerts, metrics, syslog)",
     "terminal": "Open SSH terminals for NETsync users (NETsync signs each session with the user's rights)",
+    "scan": "Scan the ports of your devices and IP Book addresses when NETsync asks it to",
 }
 TIMEOUT = httpx.Timeout(10.0, read=120.0)
 _cache: tuple[float, list[Tool]] | None = None

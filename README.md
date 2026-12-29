@@ -22,6 +22,8 @@ service states, threshold rules, problem views, acknowledgements, downtimes and 
 - **WAN links**: the internet links of a MikroTik router side by side, failover history and alerts, see [docs/WAN.md](docs/WAN.md)
 - **Server health**: wrong clocks, failing disks, restarts after a power cut or crash, and what came back after an
   outage, see [docs/SERVER-HEALTH.md](docs/SERVER-HEALTH.md)
+- **Security**: nightly port scan with nmap, and signs of spam, attacks, torrents or malware in a MikroTik router's
+  connections, see [docs/SECURITY.md](docs/SECURITY.md)
 - **Router configs**: daily encrypted copies of MikroTik configurations, what changed, and alerts, see
   [docs/ROUTER-CONFIGS.md](docs/ROUTER-CONFIGS.md)
 - **Network topology**: a live diagram built without LLDP (MikroTik neighbours, MAC address and ARP tables,

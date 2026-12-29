@@ -93,6 +93,7 @@ Permissions:
 | `events` | `GET /api/plugin-api/events`: NETsync events (alerts, recoveries, syslog, AI jobs) as server-sent events |
 | `call:read` | `POST /api/plugin-api/tools/call`: call other plugins' read-only tools |
 | `terminal` | Serve SSH terminals: NETsync signs each session ticket with the plugin secret; `PATCH /api/plugin-api/terminal/sessions/<id>` and `GET /api/plugin-api/terminal/accounts` (see [TERMINAL.md](TERMINAL.md)) |
+| `scan` | Port scans for the Security page: NETsync posts the addresses to `POST /scan` and reads `GET /scan/<id>` (see [SECURITY.md](SECURITY.md)) |
 
 ### What the plugin implements
 

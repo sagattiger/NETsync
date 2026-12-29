@@ -677,7 +677,7 @@ class TerminalSession(Base):
     bytes_out: Mapped[int | None] = mapped_column(BigInteger)
 
 
-VIRTUAL_DEVICE_TYPES = ("probe", "crowdsec", "ipbook", "proxy", "site")  # devices that are never SNMP polled, pinged or listed as devices
+VIRTUAL_DEVICE_TYPES = ("probe", "crowdsec", "ipbook", "proxy", "site", "security")  # devices that are never SNMP polled, pinged or listed as devices
 
 
 def real_device():
@@ -838,6 +838,47 @@ class DeviceGap(Base):
     gone_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # last measurement before
     back_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # first one after
     booted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # when the device itself had started
+
+
+class SecHost(Base):
+    """A machine and its open ports, from the last port scan (plugin security)."""
+
+    __tablename__ = "sec_hosts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(64), unique=True)  # "d<device id>", or the address
+    label: Mapped[str] = mapped_column(String(255))
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"))
+    vmid: Mapped[int | None] = mapped_column(Integer)
+    customer: Mapped[bool] = mapped_column(Boolean, default=False)
+    ips: Mapped[list] = mapped_column(JSON, default=list)
+    ports: Mapped[list] = mapped_column(JSON, default=list)
+    scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(String(300))
+
+
+class SecFinding(Base):
+    """A weak or forbidden service, or a sign of abuse, on one machine (plugin security)."""
+
+    __tablename__ = "sec_findings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    host_key: Mapped[str] = mapped_column(String(64), index=True)
+    label: Mapped[str] = mapped_column(String(255))
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"))
+    source: Mapped[str] = mapped_column(String(8))  # scan | traffic
+    rule: Mapped[str] = mapped_column(String(32))
+    key: Mapped[str] = mapped_column(String(400), unique=True)
+    severity: Mapped[int] = mapped_column(SmallInteger)  # 0 notice, 1 warning, 2 critical
+    title: Mapped[str] = mapped_column(String(300))
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)  # port, addresses, up to 5 examples
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    times: Mapped[int] = mapped_column(Integer, default=1)  # how often it came (back)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    accepted_by: Mapped[str | None] = mapped_column(String(64))
+    note: Mapped[str | None] = mapped_column(String(500))
 
 
 class WanSpan(Base):

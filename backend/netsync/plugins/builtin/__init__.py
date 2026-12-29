@@ -1,6 +1,6 @@
 from netsync import general, housekeeping, probes, reports
 from netsync.plugins.base import Plugin
-from netsync.plugins.builtin import ai, backups, configs, crowdsec, health, ipbook, latency, proxies, topology, wan
+from netsync.plugins.builtin import ai, backups, configs, crowdsec, health, ipbook, latency, proxies, security, topology, wan
 from netsync.plugins.builtin.diskio import DiskIoModule
 from netsync.plugins.builtin.docker import DockerModule
 from netsync.plugins.builtin.host_resources import HostResourcesModule
@@ -47,6 +47,7 @@ BUILTIN_PLUGINS = [
     wan.plugin,
     configs.plugin,
     health.plugin,
+    security.plugin,
     topology.plugin,
     ipbook.plugin,
     housekeeping.plugin,
