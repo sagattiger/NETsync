@@ -114,7 +114,8 @@ function DeviceWidget({ device }: { device: Device }) {
   );
 }
 
-function ServicesWidget({ deviceId, problemsOnly }: { deviceId: number | null; problemsOnly?: boolean }) {
+/** ``fill``: the box has a dragged height and scrolls by itself, so the list has no limit of its own. */
+function ServicesWidget({ deviceId, problemsOnly, fill }: { deviceId: number | null; problemsOnly?: boolean; fill?: boolean }) {
   const { data = [] } = useQuery({
     queryKey: deviceId ? ["services", deviceId] : ["problems", "unhandled"],
     queryFn: () => api<Service[]>(deviceId ? `/devices/${deviceId}/services` : "/problems?include_acked=false"),
@@ -126,7 +127,7 @@ function ServicesWidget({ deviceId, problemsOnly }: { deviceId: number | null; p
     ...s, hostname: s.hostname ?? devices.find((d) => d.id === s.device_id)?.hostname,
   }));
   if (!rows.length) return <Empty>{problemsOnly ? "No problems" : "No services"}</Empty>;
-  return <div className="max-h-80 overflow-y-auto"><ServiceTable services={rows} showHost={!deviceId} canAck={false} problems={problemsOnly} /></div>;
+  return <div className={fill ? "" : "max-h-80 overflow-y-auto"}><ServiceTable services={rows} showHost={!deviceId} canAck={false} problems={problemsOnly} /></div>;
 }
 
 const HEIGHTS = { compact: 140, normal: 0, tall: 380 };
@@ -386,6 +387,6 @@ export function WidgetBody({ w, range }: { w: Widget; range: string }) {
     return <div className="px-3 pb-3">{chart}</div>;
   }
   if (w.type === "device") return device ? <DeviceWidget device={device} /> : <Empty>Device not found</Empty>;
-  if (w.type === "services") return w.device_id ? <ServicesWidget deviceId={w.device_id} /> : <Empty>Pick a device</Empty>;
-  return <ServicesWidget deviceId={w.device_id} problemsOnly />;
+  if (w.type === "services") return w.device_id ? <ServicesWidget deviceId={w.device_id} fill={!!w.h} /> : <Empty>Pick a device</Empty>;
+  return <ServicesWidget deviceId={w.device_id} problemsOnly fill={!!w.h} />;
 }
