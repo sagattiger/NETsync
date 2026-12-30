@@ -21,7 +21,7 @@ Open the device in NETsync and press **Rediscover**. The charts start after two 
 `view` probably leaves out the extend MIB: add `view systemonly included .1.3.6.1.4.1.8072.1.3` (use your view's name)
 and restart snmpd.
 
-The script only reads `/proc/net`. It prints counters and, from 50 half-open connections on, the ports they went to and
+The script only reads `/proc/net`. It prints counters and, from 30 half-open connections on, the ports they went to and
 the networks they came from (never single addresses). A Docker container with its own network has its
 own counters, which the host's don't include.
 
@@ -47,7 +47,7 @@ points to data loss when *data sent again* rises with it.
 
 ## SYN flood alert
 
-**Half-open connections** counts clients that opened a connection and never completed it: warning from 50, critical from
+**Half-open connections** counts clients that opened a connection and never completed it: warning from 30, critical from
 500. Change the levels on the Rules page. The text names the ports, how many different addresses and the networks most of
 them come from. It is in the notification type "Attacks (floods, DDoS)". A version 1 script gives the count only: run the
 set-up command again to update it.

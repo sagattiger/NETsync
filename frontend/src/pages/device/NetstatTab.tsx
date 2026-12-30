@@ -35,7 +35,7 @@ export default function NetstatTab({ deviceId, component, range }: { deviceId: n
         <Stat label="TCP retransmits" value={`${retransPct.toFixed(2)}%`} warn={(dataPct ?? retransPct) >= 5} />
         {dataPct != null && <Stat label="TCP data lost" value={`${dataPct.toFixed(2)}%`} warn={dataPct >= 5} />}
         {dataPct != null && <Stat label="Unanswered connects" value={r(v.tcp_rtx_syn_rate)} />}
-        {v.tcp_syn_recv != null && <Stat label="Half-open" value={String(v.tcp_syn_recv)} warn={v.tcp_syn_recv >= 50} />}
+        {v.tcp_syn_recv != null && <Stat label="Half-open" value={String(v.tcp_syn_recv)} warn={v.tcp_syn_recv >= 30} />}
         <Stat label="Failed opens" value={r(v.tcp_attempt_fails_rate)} warn={(v.tcp_attempt_fails_rate ?? 0) > 1} />
         <Stat label="TCP resets" value={r((v.tcp_estab_resets_rate ?? 0) + (v.tcp_out_rsts_rate ?? 0))} />
         <Stat label="UDP in" value={r(v.udp_in_datagrams_rate)} />

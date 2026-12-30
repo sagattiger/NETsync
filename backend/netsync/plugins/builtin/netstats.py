@@ -120,7 +120,7 @@ def parse_tcp_extend(output: str) -> dict[str, int]:
 
 def parse_half_open(output: str) -> dict:
     """Who is behind the half-open connections: {"peers": n, "ports": [(port, n)], "nets": [("1.2.0.0/22", n)]}.
-    The script only prints it from 50 connections on."""
+    The script only prints it from 30 connections on."""
     found: dict = {"peers": 0, "ports": [], "nets": []}
     for line in (output or "").splitlines():
         p = line.split()

@@ -12,7 +12,7 @@ awk '
         print name[$1, i], $i }
 ' /proc/net/netstat /proc/net/snmp
 # connections waiting for an answer now: 02 = SYN sent (we are calling), 03 = SYN received (a client is calling)
-# From 50 half-open connections on, also:
+# From 30 half-open connections on, also:
 #   SynPeers <different addresses>    SynPort <port> <connections>
 #   SynNet <a.b> <lowest c> <highest c> <connections>    for the IPv4 senders in a.b.0.0/16
 cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | awk '
@@ -40,7 +40,7 @@ cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | awk '
   }
   END {
     print "SynSent", out + 0; print "SynRecv", in_ + 0
-    if (in_ < 50) exit
+    if (in_ < 30) exit
     print "SynPeers", peers
     for (p in ports) byport[hex(p)] = ports[p]
     for (n in nets) { k = hex(substr(n, 1, 2)) "." hex(substr(n, 3, 2)); bynet[k] = nets[n]; lo[k] = lo16[n]; hi[k] = hi16[n] }
