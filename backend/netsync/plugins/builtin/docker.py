@@ -22,7 +22,7 @@ from netsync.plugins.base import CheckResult, ComponentSpec, DeviceContext, Metr
 from netsync.snmp.client import text
 
 EXTEND = "netsync-docker"
-NS_EXTEND_OUT_LINE = "1.3.6.1.4.1.8072.1.3.4.1.2"  # nsExtendOutLine.<name as length-prefixed bytes>.<line>
+NS_EXTEND_OUT_LINE = "1.3.6.1.4.1.8072.1.3.2.4.1.2"  # nsExtendOutLine.<name as length-prefixed bytes>.<line>
 KIND = "container"
 STALE_AFTER = 300  # seconds
 

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from pytest import approx
 
 from netsync.plugins.base import DeviceContext
+from netsync.plugins.builtin.docker import read_output
 from netsync.plugins.builtin.netstats import COUNTERS, GAUGES, NetstatsModule, parse_half_open
 from netsync.models import State
 from netsync.notify_rules import problem_type
@@ -170,3 +171,10 @@ async def test_no_half_open_check_without_the_script():
 
 def test_broken_script_lines_are_ignored():
     assert parse_half_open("SynNet 999.1 0 3 5\nSynNet x\nSynPort a 1\nSynPeers") == {"peers": 0, "ports": [], "nets": []}
+
+
+async def test_script_output_is_read_from_the_address_snmpd_uses():
+    """nsExtendOutLine, as walked on a real snmpd: the script's name with its length in front."""
+    snmp = ExtendSnmp({}, ["# netsync-tcp 2"])
+    assert await read_output(snmp, "netsync-tcp") == "# netsync-tcp 2"
+    assert snmp.walked == ["1.3.6.1.4.1.8072.1.3.2.4.1.2.11.110.101.116.115.121.110.99.45.116.99.112"]
