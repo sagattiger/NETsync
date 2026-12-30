@@ -2,11 +2,12 @@
 
 Admins add, change, test and remove sources. Bouncer keys are write-only: they are encrypted on save and no
 endpoint ever returns them (only ``has_key``). Everyone signed in sees the totals; LAPI addresses are shown to
-admins only, masked recent bans (203.0.113.x) to operators and admins.
+admins only, masked recent bans (203.0.113.x) to operators and admins, whole addresses only in the admins' live lookup.
 """
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException
@@ -200,6 +201,38 @@ async def run_now(source_id: int, session: Session, user=require(Role.ADMIN)):
     res = await service.poll_source(source_id, await _cfg(session))
     return {"ok": bool(res and res["ok"]), "message": (res or {}).get("message", ""), "ms": (res or {}).get("ms"),
             "at": datetime.now(UTC)}
+
+
+class BansIn(BaseModel):
+    query: str = Field("", max_length=64)
+    local_only: bool = True
+
+
+MAX_BANS = 200  # rows per answer; the search narrows it down
+
+
+@router.post("/bans")
+async def bans(body: BansIn, session: Session, user=require(Role.ADMIN)):
+    """The addresses banned right now, read live from every enabled source; nothing is stored. A POST, so a searched
+    address does not end up in access logs."""
+    from netsync.plugins.builtin.crowdsec import logic
+
+    cfg = await _cfg(session)
+    sources = list(await session.scalars(select(CrowdSecSource).where(CrowdSecSource.enabled).order_by(CrowdSecSource.name)))
+    answers = await asyncio.gather(*(service.fetch(s.url, decrypt(s.key_enc).get("api_key", ""),
+                                                   float(cfg.get("timeout_s") or 10)) for s in sources))
+    rows, errors = [], []
+    now = datetime.now(UTC)
+    for src, res in zip(sources, answers, strict=True):
+        if not res["ok"]:
+            errors.append(f"{src.name}: {res['message'] or 'connection failed'}")
+            continue
+        try:
+            rows += [{**r, "source": src.name} for r in logic.ban_list(res["json"], now, body.query, body.local_only)]
+        except logic.BadAnswer:
+            errors.append(f"{src.name}: unexpected response (not a list of decisions)")
+    rows.sort(key=lambda r: not r["local"])
+    return {"total": len(rows), "bans": rows[:MAX_BANS], "errors": errors, "sources": len(sources)}
 
 
 @router.get("/widget")

@@ -10,6 +10,7 @@ import { HBars } from "../components/Charts";
 import { Card, Empty, Modal, StateBadge } from "../components/ui";
 import PluginSettingsModal from "../components/PluginSettingsModal";
 import { useMe } from "./probes/shared";
+import BansCard from "./crowdsec/Bans";
 import { CrowdSecWidgetData, DayBars, fmtInt, scenarioLabel } from "./crowdsec/shared";
 
 interface Source {
@@ -184,6 +185,7 @@ export default function CrowdSec() {
                     : <Empty>No active local bans</Empty>}
                 </Card>
               </div>
+              {admin && <BansCard />}
               {data.sources.map((s) => <SourceCard key={s.id} s={s} admin={admin} operator={operator} onEdit={() => setForm({ source: s })} />)}
               <div className="text-xs text-muted">
                 Counts are IP addresses banned, not individual requests. Per-country numbers are not available: CrowdSec decisions

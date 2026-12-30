@@ -14,13 +14,15 @@ What the numbers mean:
     sets the starting point; a ban that starts and ends between two reads is not seen.
   * scenarios: why the locally banned addresses are banned (crowdsecurity/ssh-bf...).
 
-Addresses never leave this module except masked (203.0.113.x) for the admin page. Public output has no address at all.
+Addresses are only kept masked (203.0.113.x). ``ban_list`` returns them whole, for the admins' live lookup: that answer is
+never stored or logged. Public output has no address at all.
 """
 
 from __future__ import annotations
 
 import ipaddress
 import re
+from datetime import UTC, datetime
 from typing import Any
 
 TOP_SCENARIOS = 30  # scenarios kept per read (each one is a component with its own graph)
@@ -111,6 +113,70 @@ def aggregate(decisions: Any) -> dict:
         "simulated": simulated, "by_origin": by_origin, "scenarios": top, "local_ids": local_ids,
         "recent": recent[:RECENT],
     }
+
+
+_DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|h|m|s)")
+_UNIT_S = {"h": 3600, "m": 60, "s": 1, "ms": 0.001}
+
+
+def seconds_left(d: dict, now: datetime) -> int | None:
+    """From ``until`` (a time) or ``duration`` ("3h59m2.5s"); None when neither can be read."""
+    until = d.get("until")
+    if isinstance(until, str) and until:
+        try:
+            t = datetime.fromisoformat(until.replace("Z", "+00:00"))
+            return max(0, int(((t if t.tzinfo else t.replace(tzinfo=UTC)) - now).total_seconds()))
+        except ValueError:
+            pass
+    text = d.get("duration")
+    parts = _DURATION.findall(text) if isinstance(text, str) else []
+    if not parts:
+        return None
+    return 0 if text.startswith("-") else int(sum(float(n) * _UNIT_S[u] for n, u in parts))
+
+
+def _network(text: str):
+    try:
+        return ipaddress.ip_network(text, strict=False)
+    except ValueError:
+        return None
+
+
+def ban_list(decisions: Any, now: datetime, query: str = "", local_only: bool = False) -> list[dict]:
+    """Every active ban with its whole address, our own first, newest first. One row per address: our own ban before a
+    community one, then the one that lasts longest. ``query``: an address (also finds a banned range around it), a
+    range, or part of an address or reason."""
+    if decisions is None:
+        decisions = []
+    if not isinstance(decisions, list):
+        raise BadAnswer("not a list of decisions")
+    q = (query or "").strip().lower()
+    wanted = _network(q) if q else None
+    rows: dict[str, dict] = {}
+    for d in decisions:
+        if not isinstance(d, dict) or not isinstance(d.get("value"), str | int) or isinstance(d.get("value"), bool):
+            continue
+        if d.get("simulated") is True or str(d.get("type") or "ban").lower() != "ban":
+            continue
+        origin = d.get("origin") if isinstance(d.get("origin"), str) else "unknown"
+        local = not is_community(origin)
+        if local_only and not local:
+            continue
+        value = str(d["value"]).strip().lower()
+        reason = scenario_key(d.get("scenario") if isinstance(d.get("scenario"), str) else "")
+        if wanted is not None:
+            net = _network(value)
+            if net is None or net.version != wanted.version or not net.overlaps(wanted):
+                continue
+        elif q and q not in value and q not in reason.lower():
+            continue
+        did = d.get("id") if isinstance(d.get("id"), int) and not isinstance(d.get("id"), bool) else 0
+        row = {"id": did, "address": value, "reason": reason, "origin": origin_group(origin), "local": local,
+               "seconds_left": seconds_left(d, now)}
+        old = rows.get(value)
+        if old is None or (local, row["seconds_left"] or 0) > (old["local"], old["seconds_left"] or 0):
+            rows[value] = row
+    return sorted(rows.values(), key=lambda r: (not r["local"], -r["id"], r["address"]))
 
 
 def track(state: dict | None, local_ids: list[int], now: float) -> tuple[dict, int | None]:

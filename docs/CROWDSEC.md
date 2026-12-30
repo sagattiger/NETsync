@@ -33,6 +33,11 @@ a JSON array of decisions with `id`, `uuid`, `origin`, `type`, `scope`, `value`,
 Addresses are only kept masked (`203.0.113.x`, `2001:db8:1::x`) for the newest 20 local bans, shown to operators and
 admins on the CrowdSec page. They are never stored in metrics, never sent to the public API and never logged.
 
+Admins also get **Blocked addresses** on the CrowdSec page: every banned address, whole, with its reason, list and time
+left. It is read live from the LAPI and not stored. Searching an address looks in both lists and also finds a banned
+range around it, so it answers "is this customer blocked?". Bans can't be changed from there: use `cscli` on the
+CrowdSec host.
+
 ## Storage
 
 Each source owns a virtual device (`device_type = "crowdsec"`, never SNMP polled, pinged or listed under Devices).
@@ -86,6 +91,7 @@ Mounted at `/api/plugins/crowdsec`:
 | `GET /overview` | everyone | sources with totals and services, combined totals (URLs for admins, masked recent bans for operators+) |
 | `GET /widget?ids=1,2&limit=5` | everyone | a widget's data in the public shape |
 | `POST /sources`, `PUT /sources/{id}`, `DELETE /sources/{id}` | admin | `{name, url, api_key, enabled}`; `api_key` omitted or `********` keeps the stored key |
+| `POST /bans` | admin | `{query, local_only}`: banned addresses now, read live, first 200 (a POST keeps the search out of access logs) |
 | `POST /test` | admin | `{url, api_key?, source_id?}`: read once, totals only |
 | `POST /sources/{id}/run` | admin | read now |
 

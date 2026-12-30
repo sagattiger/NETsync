@@ -205,3 +205,57 @@ def test_public_widget_without_data():
                            widgets=[{"id": "cs1", "type": "crowdsec", "size": "s"}])
     w = build_payload(dash, "24h", {}, [], {}, {})["widgets"][0]
     assert w["status"] == "none" and w["active"] == 0 and w["new_24h"] is None and w["title"] == "Threat protection"
+
+
+# ------------------------------------------------------------------------------------------------- list of bans
+
+NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+BANS = [
+    dec(1, "203.0.113.7", "CAPI", "http:scan", duration="100h0m0s", until=None),
+    dec(5, "203.0.113.7", "crowdsec", "crowdsecurity/http-probing", duration="3h59m2.5s", until=None),
+    dec(6, "198.51.100.0/24", "cscli", "manual 'ban' from 'localhost'", scope="Range", duration="1h0m0s", until=None),
+    dec(7, "192.0.2.9", "crowdsec", "crowdsecurity/ssh-bf", simulated=True, until=None),
+    dec(8, "192.0.2.10", "crowdsec", "crowdsecurity/ssh-bf", type_="captcha", until=None),
+    dec(9, "2001:db8::7", "lists:x", "bad", duration="30m", until=None),
+]
+
+
+def test_ban_list_rows_order_and_time_left():
+    rows = logic.ban_list(BANS, NOW)
+    assert [r["address"] for r in rows] == ["198.51.100.0/24", "203.0.113.7", "2001:db8::7"]  # no simulated, no captcha
+    assert rows[1]["local"] and rows[1]["reason"] == "crowdsecurity/http-probing"  # our own ban before the community's
+    assert [r["seconds_left"] for r in rows] == [3600, 14342, 1800]
+    assert [r["address"] for r in logic.ban_list(BANS, NOW, local_only=True)] == ["198.51.100.0/24", "203.0.113.7"]
+
+
+@pytest.mark.parametrize(("query", "found"), [
+    ("198.51.100.20", ["198.51.100.0/24"]),  # an address inside a banned range
+    (" 203.0.113.7 ", ["203.0.113.7"]), ("203.0.113.70", []), ("203.0.113", ["203.0.113.7"]),
+    ("2001:DB8:0::7", ["2001:db8::7"]), ("probing", ["203.0.113.7"]), ("192.0.2.9", []), ("nothing", []),
+])
+def test_ban_list_search(query, found):
+    assert [r["address"] for r in logic.ban_list(BANS, NOW, query)] == found
+
+
+def test_ban_list_time_left_and_bad_answers():
+    assert logic.seconds_left({"until": "2026-01-01T13:00:00Z", "duration": "9h"}, NOW) == 3600
+    assert logic.seconds_left({"until": "2026-01-01T11:00:00Z"}, NOW) == 0
+    assert logic.seconds_left({"duration": "-5m3s"}, NOW) == 0
+    assert logic.seconds_left({"until": "?", "duration": "soon"}, NOW) is None
+    assert logic.ban_list(None, NOW) == []
+    with pytest.raises(logic.BadAnswer):
+        logic.ban_list({"message": "no"}, NOW)
+
+
+async def test_ban_list_is_for_admins_only():
+    from fastapi import HTTPException
+
+    from netsync.plugins.builtin.crowdsec import api
+
+    route = next(r for r in api.router.routes if r.path == "/bans")
+    assert route.methods == {"POST"}  # a searched address must not end up in access logs
+    check = next(d.call for d in route.dependant.dependencies if d.call.__qualname__ == "require.<locals>.dep")
+    assert await check(SimpleNamespace(role="admin"))
+    for role in ("operator", "viewer"):
+        with pytest.raises(HTTPException):
+            await check(SimpleNamespace(role=role))
