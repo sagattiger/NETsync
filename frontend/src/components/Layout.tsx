@@ -75,7 +75,8 @@ function useSidebar(me?: Me) {
   return { collapsed, toggle };
 }
 
-type NavItem = { to: string; label: string; icon: string; admin?: boolean; badge?: number; end?: boolean; match?: (path: string) => boolean };
+type NavItem = { to: string; label: string; icon: string; admin?: boolean; staff?: boolean; badge?: number; end?: boolean; match?: (path: string) => boolean };
+type NavGroup = { id: string; label: string; items: NavItem[] };
 
 function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boolean; onNavigate?: () => void }) {
   const { pathname } = useLocation();
@@ -97,6 +98,40 @@ function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: b
   );
 }
 
+const GROUPS_KEY = "netsync_sidebar_groups"; // {group: open}, only what this browser's user changed
+const CLOSED_AT_FIRST = ["tools", "setup"];
+
+function readGroups(): Record<string, boolean> {
+  try {
+    const v = JSON.parse(localStorage.getItem(GROUPS_KEY) ?? "{}");
+    return v && typeof v === "object" ? v : {};
+  } catch { return {}; }
+}
+
+/** A titled group that folds. Folded, it still shows the page you are on. The icon rail shows every icon, with a line between groups. */
+function NavSection({ group, collapsed, onNavigate }: { group: NavGroup; collapsed: boolean; onNavigate?: () => void }) {
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(() => readGroups()[group.id] ?? !CLOSED_AT_FIRST.includes(group.id));
+  const toggle = () => {
+    setOpen(!open);
+    try { localStorage.setItem(GROUPS_KEY, JSON.stringify({ ...readGroups(), [group.id]: !open })); } catch { /* storage unavailable */ }
+  };
+  const isHere = (i: NavItem) => (i.match ? i.match(pathname) : pathname === i.to || pathname.startsWith(`${i.to}/`));
+  const shown = collapsed || open ? group.items : group.items.filter(isHere);
+  return (
+    <div className={collapsed ? "space-y-1" : "pt-3 space-y-1"}>
+      {collapsed ? <div className="my-3 mx-2 border-t border-line" /> : (
+        <button type="button" onClick={toggle} aria-expanded={open}
+          className="w-full flex items-center gap-2 px-3 h-7 rounded-lg text-xs font-medium text-muted hover:text-strong transition-colors">
+          <span className="flex-1 text-left">{group.label}</span>
+          <Icon name="chevron" className={`w-3.5 h-3.5 shrink-0 transition-transform ${open ? "rotate-90" : ""}`} />
+        </button>
+      )}
+      {shown.map((i) => <NavEntry key={i.to} item={i} collapsed={collapsed} onNavigate={onNavigate} />)}
+    </div>
+  );
+}
+
 function Sidebar({ me, collapsed, onToggle, onNavigate, mobile }: {
   me?: Me; collapsed: boolean; onToggle?: () => void; onNavigate?: () => void; mobile?: boolean;
 }) {
@@ -113,24 +148,41 @@ function Sidebar({ me, collapsed, onToggle, onNavigate, mobile }: {
   const staff = !me?.customer; // customer accounts don't get the internal tools
   const { data: updates } = useUpdateCheck(isAdmin);
 
-  const main: NavItem[] = [
+  const top: NavItem[] = [
     { to: "/", label: "Home", icon: "grid", end: true },
     { to: "/dashboards", label: "Dashboards", icon: "palette" },
     { to: "/problems", label: "Problems", icon: "alert", badge: problems },
-    { to: "/devices", label: "Devices", icon: "server" },
-    ...(staff ? [{ to: "/topology", label: "Topology", icon: "network" }] : []),
-    { to: "/probes", label: "Probes", icon: "pulse" },
-    ...(staff ? [{ to: "/health", label: "Server health", icon: "shield" }, { to: "/wan", label: "WAN links", icon: "router" }, { to: "/proxies", label: "Proxies", icon: "globe" }, { to: "/crowdsec", label: "CrowdSec", icon: "shield" }, { to: "/backups", label: "Backups", icon: "archive" }, { to: "/ipbook", label: "IP Book", icon: "network" }] : []),
-    ...(isAdmin ? [{ to: "/security", label: "Security", icon: "lock" }, { to: "/configs", label: "Router configs", icon: "note" }] : []),
-    { to: "/syslog", label: "Syslog", icon: "list" },
-    ...(staff ? [{ to: "/maintenance", label: "Maintenance", icon: "pause" }] : []),
-    ...(staff && terminal?.available ? [{ to: "/terminal", label: "Terminal", icon: "terminal" }] : []),
   ];
-  const setup: NavItem[] = [
-    { to: "/setup/notifications", label: "Notifications", icon: "bell", admin: true },
-    { to: "/setup/store", label: "Plugin store", icon: "puzzle", admin: true },
-    { to: "/settings", label: "Settings", icon: "gear", match: isSettingsPath },
-  ];
+  // A new page goes into the group it belongs to. Items without the right role are left out, and so are empty groups.
+  const groups: NavGroup[] = [
+    { id: "network", label: "Network", items: [
+      { to: "/devices", label: "Devices", icon: "server" },
+      { to: "/topology", label: "Topology", icon: "network", staff: true },
+      { to: "/wan", label: "WAN links", icon: "router", staff: true },
+      { to: "/ipbook", label: "IP Book", icon: "network", staff: true },
+      { to: "/configs", label: "Router configs", icon: "note", admin: true },
+    ] },
+    { id: "monitoring", label: "Monitoring", items: [
+      { to: "/probes", label: "Probes", icon: "pulse" },
+      { to: "/health", label: "Server health", icon: "shield", staff: true },
+      { to: "/proxies", label: "Proxies", icon: "globe", staff: true },
+      { to: "/backups", label: "Backups", icon: "archive", staff: true },
+      { to: "/syslog", label: "Syslog", icon: "list" },
+    ] },
+    { id: "protection", label: "Protection", items: [
+      { to: "/security", label: "Security", icon: "lock", admin: true },
+      { to: "/crowdsec", label: "CrowdSec", icon: "shield", staff: true },
+    ] },
+    { id: "tools", label: "Tools", items: [
+      { to: "/maintenance", label: "Maintenance", icon: "pause", staff: true },
+      ...(terminal?.available ? [{ to: "/terminal", label: "Terminal", icon: "terminal", staff: true }] : []),
+    ] },
+    { id: "setup", label: "Setup", items: [
+      { to: "/setup/notifications", label: "Notifications", icon: "bell", admin: true },
+      { to: "/setup/store", label: "Plugin store", icon: "puzzle", admin: true },
+      { to: "/settings", label: "Settings", icon: "gear", match: isSettingsPath },
+    ] },
+  ].map((g) => ({ ...g, items: (g.items as NavItem[]).filter((i) => (!i.admin || isAdmin) && (!i.staff || staff)) })).filter((g) => g.items.length);
 
   const themeToggle = () => {
     const next = theme === "dark" ? "light" : "dark";
@@ -190,11 +242,10 @@ function Sidebar({ me, collapsed, onToggle, onNavigate, mobile }: {
             {!collapsed && <span className="flex-1 text-left truncate">{ai?.name || "AI coworker"}</span>}
           </button>
         )}
-        {main.map((i) => <NavEntry key={i.to} item={i} collapsed={collapsed} onNavigate={onNavigate} />)}
-
-        <div className={`my-4 border-t border-line ${collapsed ? "mx-2" : "mx-3"}`} />
-
-        {setup.filter((i) => !i.admin || isAdmin).map((i) => <NavEntry key={i.to} item={i} collapsed={collapsed} onNavigate={onNavigate} />)}
+        {top.map((i) => <NavEntry key={i.to} item={i} collapsed={collapsed} onNavigate={onNavigate} />)}
+        {staff
+          ? groups.map((g) => <NavSection key={g.id} group={g} collapsed={collapsed} onNavigate={onNavigate} />)
+          : groups.flatMap((g) => g.items).map((i) => <NavEntry key={i.to} item={i} collapsed={collapsed} onNavigate={onNavigate} />)}
       </nav>
 
       {/* bottom tools */}
