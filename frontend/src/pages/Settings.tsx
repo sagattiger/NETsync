@@ -27,9 +27,6 @@ export const SETTINGS_TABS: SettingsTab[] = [
   { to: "/setup/plugins", label: "Plugins & nodes", icon: "puzzle", staff: true, active: (p) => p === "/setup/plugins" },
 ];
 
-export const isSettingsPath = (path: string) =>
-  path.startsWith("/settings") || (path.startsWith("/setup/") && !["/setup/notifications", "/setup/store"].includes(path));
-
 const useMeQuery = () => useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/auth/me") });
 
 /** Tab bar above every settings page. */

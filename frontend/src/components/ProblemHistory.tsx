@@ -5,7 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import ReactECharts from "echarts-for-react";
 import { api, prefs } from "../api";
 import { useTheme } from "../theme";
-import { chartThemeName, ns, timeBase, withAlpha } from "../lib/chartTheme";
+import { chartThemeName } from "../lib/chartEngine";
+import { ns, timeBase, withAlpha } from "../lib/chartTheme";
 import { useChartPrefs } from "../lib/useChartPrefs";
 import { Segmented } from "./ui";
 

@@ -4,7 +4,8 @@ import ReactECharts from "echarts-for-react";
 import { api, Series } from "../api";
 import { useTheme } from "../theme";
 import { useChartPrefs } from "../lib/useChartPrefs";
-import { chartPrefs, chartThemeName, ChartStyle, lineSeries, ns, rangeSeries, seriesPalette, timeBase, withAlpha, withGaps } from "../lib/chartTheme";
+import { chartThemeName } from "../lib/chartEngine";
+import { chartPrefs, ChartStyle, lineSeries, ns, rangeSeries, seriesPalette, timeBase, withAlpha, withGaps } from "../lib/chartTheme";
 
 export interface MetricDef { name: string; label?: string; scale?: number }
 

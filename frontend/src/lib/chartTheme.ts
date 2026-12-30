@@ -2,8 +2,10 @@
  *
  * Every colour is read from the --ns-* CSS tokens in index.css, so dark/light switch at runtime and
  * widgets never hard-code colours. The glow is deliberately faint and only on in dark mode
- * (--ns-glow: 1); light mode draws the same palette flat. */
-import * as echarts from "echarts";
+ * (--ns-glow: 1); light mode draws the same palette flat.
+ *
+ * No import of echarts here: the app shell uses this file, and the library is loaded with the first chart
+ * (what needs it is in chartEngine.ts). */
 
 export type ChartStyle = "area" | "line" | "spike" | "range";
 export const CHART_STYLES: [ChartStyle, string][] = [["area", "Area"], ["line", "Line"], ["spike", "Spike"], ["range", "Min–max"]];
@@ -101,17 +103,6 @@ export function seriesPalette(colors?: (string | null | undefined)[] | null): st
 
 export const stateColor = (state: number | null | undefined) => ns(STATE_TOKENS[state ?? 3] ?? "grey");
 
-/** Register (or refresh) the two ECharts themes from the current CSS tokens; returns the active name. */
-export function chartThemeName(theme: "light" | "dark"): string {
-  const name = `netsync-${theme}`;
-  echarts.registerTheme(name, {
-    color: seriesPalette(),
-    backgroundColor: "transparent",
-    textStyle: { fontFamily: "Inter, Segoe UI, Roboto, system-ui, sans-serif", color: ns("muted") },
-  });
-  return name;
-}
-
 export interface TimeAxisOpts { compact?: boolean; fmt: (v: number) => string; legend?: string[]; yMin?: number; range?: string }
 
 /** Grid, axes, tooltip and legend shared by every time-series chart. */
@@ -182,10 +173,10 @@ export function lineSeries({ name, color, data, style = "area", compact, fill = 
     itemStyle: { color: "#fff", borderColor: color, borderWidth: 2 },
     emphasis: { focus: "none", scale: false, lineStyle: { width } },
     areaStyle: area ? {
-      color: p.fill === "solid" ? withAlpha(color, p.fill_opacity) : new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+      color: p.fill === "solid" ? withAlpha(color, p.fill_opacity) : { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [
         { offset: 0, color: withAlpha(color, p.fill_opacity) },
         { offset: 1, color: withAlpha(color, 0) },
-      ]),
+      ] },
     } : undefined,
     data,
     z,

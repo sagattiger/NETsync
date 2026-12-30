@@ -6,7 +6,8 @@ import { api, Device, fmtAgo, Group } from "../api";
 import { Icon } from "../components/Icon";
 import { Page, PageHeader } from "../components/Layout";
 import { Card, Empty } from "../components/ui";
-import { DesktopClients, TerminalSessionRow, useTerminalStatus } from "./TerminalPage";
+import { useTerminalStatus } from "../lib/terminalStatus";
+import { DesktopClients, TerminalSessionRow } from "./TerminalPage";
 
 interface AdminInfo {
   plugin: string; plugin_status: string; public_key: string;

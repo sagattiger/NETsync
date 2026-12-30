@@ -16,9 +16,10 @@ import { TwoFactorPrompt } from "./TwoFactor";
 import { MaintenanceBanner } from "./MaintenanceBanner";
 import { BackLink, DocumentTitle, TabBar, TabsProvider, TabViews, useTabs } from "./Tabs";
 import { pageRoutes } from "../routes";
-import { useTerminalStatus } from "../pages/TerminalPage";
+import { preloadPages } from "../lib/pageLoader";
+import { useTerminalStatus } from "../lib/terminalStatus";
 import { setChartPrefs } from "../lib/chartTheme";
-import { isSettingsPath } from "../pages/Settings";
+import { isSettingsPath } from "../lib/settingsPath";
 
 interface Overview { devices: Record<string, number>; services: Record<string, number>; unhandled: number }
 
@@ -318,6 +319,7 @@ function Notice({ me }: { me?: Me }) {
 }
 
 function Shell() {
+  useEffect(preloadPages, []);
   const branding = useApplyBranding();
   useLiveEvents();
   const nav = useNavigate();

@@ -1,40 +1,47 @@
-import { lazy, Suspense } from "react";
+import { ComponentType, lazy, ReactNode } from "react";
 import { Navigate, Route } from "react-router-dom";
-import Overview from "./pages/Overview";
-import Problems from "./pages/Problems";
-import Devices from "./pages/Devices";
-import DevicePage from "./pages/DevicePage";
-import Syslog from "./pages/Syslog";
-import Rules from "./pages/Rules";
-import Notifications from "./pages/Notifications";
-import Users from "./pages/Users";
-import Plugins from "./pages/Plugins";
-import Profile from "./pages/Profile";
-import About from "./pages/About";
-import AiTools from "./pages/AiTools";
-import Store from "./pages/Store";
-import TerminalPage from "./pages/TerminalPage";
-import TerminalSetup from "./pages/TerminalSetup";
-import { AppearanceSettings, ChartSettings, GeneralSettings, SettingsShell } from "./pages/Settings";
-import Sites from "./pages/Sites";
-import Maintenance from "./pages/Maintenance";
-import Probes from "./pages/Probes";
-import ProbePage from "./pages/ProbePage";
-import CrowdSec from "./pages/CrowdSec";
-import Backups from "./pages/Backups";
-import Wan from "./pages/Wan";
-import Configs from "./pages/Configs";
-import Health from "./pages/Health";
-import Security from "./pages/Security";
-import Proxies from "./pages/Proxies";
-import IpBook from "./pages/ipbook/IpBook";
-import Dashboards from "./pages/dashboards/Dashboards";
-import DashboardView from "./pages/dashboards/DashboardView";
 import { Empty } from "./components/ui";
+import { preloadable } from "./lib/pageLoader";
 
 // Dev-only widget gallery (kept out of production bundles unless built with VITE_UI_KIT=1).
 const SHOW_UI_KIT = import.meta.env.DEV || import.meta.env.VITE_UI_KIT === "1";
-// React Flow is big: the topology page loads it on its own
+// Every page is its own file, loaded when it is first opened (Tabs.tsx shows the wait); the others follow while idle.
+const Overview = lazy(preloadable(() => import("./pages/Overview")));
+const Problems = lazy(preloadable(() => import("./pages/Problems")));
+const Devices = lazy(preloadable(() => import("./pages/Devices")));
+const DevicePage = lazy(preloadable(() => import("./pages/DevicePage")));
+const Syslog = lazy(preloadable(() => import("./pages/Syslog")));
+const Rules = lazy(preloadable(() => import("./pages/Rules")));
+const Notifications = lazy(preloadable(() => import("./pages/Notifications")));
+const Users = lazy(preloadable(() => import("./pages/Users")));
+const Plugins = lazy(preloadable(() => import("./pages/Plugins")));
+const Profile = lazy(preloadable(() => import("./pages/Profile")));
+const About = lazy(preloadable(() => import("./pages/About")));
+const AiTools = lazy(preloadable(() => import("./pages/AiTools")));
+const Store = lazy(preloadable(() => import("./pages/Store")));
+const TerminalPage = lazy(preloadable(() => import("./pages/TerminalPage")));
+const TerminalSetup = lazy(preloadable(() => import("./pages/TerminalSetup")));
+const Sites = lazy(preloadable(() => import("./pages/Sites")));
+const Maintenance = lazy(preloadable(() => import("./pages/Maintenance")));
+const Probes = lazy(preloadable(() => import("./pages/Probes")));
+const ProbePage = lazy(preloadable(() => import("./pages/ProbePage")));
+const CrowdSec = lazy(preloadable(() => import("./pages/CrowdSec")));
+const Backups = lazy(preloadable(() => import("./pages/Backups")));
+const Wan = lazy(preloadable(() => import("./pages/Wan")));
+const Configs = lazy(preloadable(() => import("./pages/Configs")));
+const Health = lazy(preloadable(() => import("./pages/Health")));
+const Security = lazy(preloadable(() => import("./pages/Security")));
+const Proxies = lazy(preloadable(() => import("./pages/Proxies")));
+const IpBook = lazy(preloadable(() => import("./pages/ipbook/IpBook")));
+const Dashboards = lazy(preloadable(() => import("./pages/dashboards/Dashboards")));
+const DashboardView = lazy(preloadable(() => import("./pages/dashboards/DashboardView")));
+const settings = <P,>(pick: (m: typeof import("./pages/Settings")) => ComponentType<P>) =>
+  lazy(preloadable(() => import("./pages/Settings").then((m) => ({ default: pick(m) }))));
+const SettingsShell = settings<{ children: ReactNode }>((m) => m.SettingsShell);
+const ChartSettings = settings((m) => m.ChartSettings);
+const GeneralSettings = settings((m) => m.GeneralSettings);
+const AppearanceSettings = settings((m) => m.AppearanceSettings);
+// React Flow and the map are big: only loaded when opened
 const Topology = lazy(() => import("./pages/Topology"));
 const TopologyMap = lazy(() => import("./pages/TopologyMap"));
 const UiKit = SHOW_UI_KIT ? lazy(() => import("./pages/UiKit")) : null;
@@ -55,8 +62,8 @@ export const pageRoutes = (
     <Route path="/health" element={<Health />} />
     <Route path="/security" element={<Security />} />
     <Route path="/proxies" element={<Proxies />} />
-    <Route path="/topology" element={<Suspense fallback={null}><Topology /></Suspense>} />
-    <Route path="/topology/map" element={<Suspense fallback={null}><TopologyMap /></Suspense>} />
+    <Route path="/topology" element={<Topology />} />
+    <Route path="/topology/map" element={<TopologyMap />} />
     <Route path="/ipbook" element={<IpBook />} />
     <Route path="/ipbook/:networkId" element={<IpBook />} />
     <Route path="/syslog" element={<Syslog />} />
@@ -81,7 +88,7 @@ export const pageRoutes = (
     <Route path="/dashboards" element={<Dashboards />} />
     <Route path="/dashboards/:id" element={<DashboardView />} />
     <Route path="/about" element={<About />} />
-    {UiKit && <Route path="/ui-kit" element={<Suspense fallback={null}><UiKit /></Suspense>} />}
+    {UiKit && <Route path="/ui-kit" element={<UiKit />} />}
     <Route path="*" element={<div className="p-8"><Empty>Page not found</Empty></div>} />
   </>
 );

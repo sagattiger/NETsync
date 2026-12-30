@@ -7,7 +7,7 @@ import { appName, useBranding } from "./Brand";
  * - A tab's page is mounted the first time the tab is shown and then kept alive (hidden) until it is closed.
  * - The URL always shows the active tab, so reload, bookmarks and copied links keep working.
  */
-import { createContext, MouseEvent as ReactMouseEvent, ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, MouseEvent as ReactMouseEvent, ReactNode, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { matchPath, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api, Dashboard, Device, Probe } from "../api";
@@ -266,6 +266,13 @@ export function TabsProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={api_}>{children}</Ctx.Provider>;
 }
 
+/** While a page's code loads. Shows up late, so a fast load does not flicker. */
+function PageLoading() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 400); return () => clearTimeout(t); }, []);
+  return slow ? <div className="p-8 text-sm text-muted" role="status">Loading…</div> : null;
+}
+
 /** The pages of every opened tab; only the active one is visible. */
 export function TabViews({ children }: { children: ReactNode }) {
   const t = useTabs();
@@ -276,7 +283,9 @@ export function TabViews({ children }: { children: ReactNode }) {
     <>
       {t.tabs.filter((tab) => tab.id === t.active || (tab.visited && Date.now() - (tab.seen ?? 0) < KEEP_ALIVE_MS)).map((tab) => (
         <div key={`${tab.id}:${tab.reload}`} hidden={tab.id !== t.active} data-tab={tab.id}>
-          <Routes location={tab.id === t.active ? path : tabPath(tab)}>{children}</Routes>
+          <Suspense fallback={<PageLoading />}>
+            <Routes location={tab.id === t.active ? path : tabPath(tab)}>{children}</Routes>
+          </Suspense>
         </div>
       ))}
     </>

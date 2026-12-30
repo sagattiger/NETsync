@@ -6,6 +6,7 @@ import { api, Device, fmtAgo } from "../api";
 import { Icon } from "../components/Icon";
 import { Page, PageHeader } from "../components/Layout";
 import { Card, Empty, hostTone } from "../components/ui";
+import { useTerminalStatus } from "../lib/terminalStatus";
 import { TerminalView } from "../components/TerminalView";
 
 export interface TerminalStatus { available: boolean; plugin: string | null; plugin_status: string | null; account: string }
@@ -14,8 +15,6 @@ export interface TerminalSessionRow {
   status: string; via?: string; reason: string | null; client_ip: string | null; connected_at: string | null; ended_at: string | null;
   bytes_in: number | null; bytes_out: number | null;
 }
-export const useTerminalStatus = () =>
-  useQuery({ queryKey: ["terminal-status"], queryFn: () => api<TerminalStatus>("/terminal/status"), staleTime: 60_000, retry: false }).data;
 
 interface Tab { key: string; deviceId: number; title: string }
 interface Bastion { port: number; fingerprint: string; running: boolean; user: string }
