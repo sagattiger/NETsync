@@ -22,7 +22,7 @@ PROBLEM_TYPES: list[tuple[str, str, set[str]]] = [
     ("crowdsec", "CrowdSec", {"crowdsec_lapi", "crowdsec_new_bans"}),
     ("proxy", "Reverse proxies (Zoraxy, Traefik)",
      {"proxy_api", "proxy_site", "proxy_errors", "proxy_cert", "proxy_config"}),
-    ("attack", "Attacks (floods, DDoS)", {"proxy_attack", "proxy_block"}),
+    ("attack", "Attacks (floods, DDoS)", {"proxy_attack", "proxy_block", "tcp_half_open"}),
     ("security", "Security (weak services, spam, attacks from your network)",
      {"security_host", "security_scan", "security_traffic"}),
     ("site", "Sites: power, weather, fires, floods",

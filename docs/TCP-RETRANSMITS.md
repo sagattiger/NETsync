@@ -11,7 +11,7 @@ On the host, as root:
 curl -fsSL https://raw.githubusercontent.com/sagattiger/NETsync/main/agents/netsync-tcp -o /usr/local/bin/netsync-tcp && chmod 755 /usr/local/bin/netsync-tcp && /usr/local/bin/netsync-tcp
 ```
 
-It prints `# netsync-tcp 1` and about nine counters. Then let snmpd run it:
+It prints `# netsync-tcp 2` and about nine counters. Then let snmpd run it:
 
 ```bash
 grep -q '^extend netsync-tcp ' /etc/snmp/snmpd.conf || echo 'extend netsync-tcp /usr/local/bin/netsync-tcp' >> /etc/snmp/snmpd.conf; systemctl restart snmpd
@@ -21,7 +21,8 @@ Open the device in NETsync and press **Rediscover**. The charts start after two 
 `view` probably leaves out the extend MIB: add `view systemonly included .1.3.6.1.4.1.8072.1.3` (use your view's name)
 and restart snmpd.
 
-The script only reads counters in `/proc/net`, and prints no addresses. A Docker container with its own network has its
+The script only reads `/proc/net`. It prints counters and, from 50 half-open connections on, the ports they went to and
+the networks they came from (never single addresses). A Docker container with its own network has its
 own counters, which the host's don't include.
 
 ## Reading the charts
@@ -43,6 +44,17 @@ points to data loss when *data sent again* rises with it.
 
 - **incoming**: a client sent a SYN and never completed the connection. Normal for a public host (port scanners).
 - **outgoing**: this host calls a server that doesn't answer. On a reverse proxy, check that its backends are up.
+
+## SYN flood alert
+
+**Half-open connections** counts clients that opened a connection and never completed it: warning from 50, critical from
+500. Change the levels on the Rules page. The text names the ports, how many different addresses and the networks most of
+them come from. It is in the notification type "Attacks (floods, DDoS)". A version 1 script gives the count only: run the
+set-up command again to update it.
+
+The sender addresses of a SYN flood are often forged, so a network named here is not proof of who sent it, and may be the
+real target: your server's answers go there. `sysctl net.ipv4.tcp_synack_retries` (default 5) is how many times an answer
+is repeated. With a lower value each fake connection also ends sooner, so the count is lower for the same flood.
 
 ## Alerts
 

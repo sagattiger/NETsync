@@ -10,8 +10,12 @@ docs/TCP-RETRANSMITS.md) they are split by type. In the Linux kernel every retra
   TCPFastRetrans        data lost on a connection that keeps flowing
   TCPSlowStartRetrans   more data sent again after a timeout
   the rest              first segment after a timeout, and tail loss probes
+The same script counts half-open connections (a client's SYN was answered, the client never came back). Many at once
+are a SYN flood: the check "Half-open connections" says so, with the ports and the networks they come from.
 TCPTimeouts also counts timeouts of unanswered connection attempts, so on its own it doesn't mean data was lost.
 """
+
+from ipaddress import ip_network
 
 from netsync.plugins.base import CheckResult, ComponentSpec, DeviceContext, MetricSample, Module, PollResult
 from netsync.plugins.builtin.docker import read_output
@@ -114,6 +118,37 @@ def parse_tcp_extend(output: str) -> dict[str, int]:
     return out
 
 
+def parse_half_open(output: str) -> dict:
+    """Who is behind the half-open connections: {"peers": n, "ports": [(port, n)], "nets": [("1.2.0.0/22", n)]}.
+    The script only prints it from 50 connections on."""
+    found: dict = {"peers": 0, "ports": [], "nets": []}
+    for line in (output or "").splitlines():
+        p = line.split()
+        if len(p) == 2 and p[0] == "SynPeers" and p[1].isdigit():
+            found["peers"] = int(p[1])
+        elif len(p) == 3 and p[0] == "SynPort" and p[1].isdigit() and p[2].isdigit():
+            found["ports"].append((int(p[1]), int(p[2])))
+        elif len(p) == 5 and p[0] == "SynNet" and all(x.isdigit() for x in p[2:]):
+            lo, hi = int(p[2]), int(p[3])
+            try:  # the smallest network that holds every sender seen in this /16
+                net = ip_network((f"{p[1]}.{lo}.0", 24 - (lo ^ hi).bit_length()), strict=False)
+            except ValueError:
+                continue
+            found["nets"].append((str(net), int(p[4])))
+    return found
+
+
+def half_open_text(count: int, who: dict) -> str:
+    if not who["peers"]:
+        return f"{count} waiting for the client's answer"
+    ports = ", ".join(str(p) for p, _ in who["ports"])
+    # senders spread over the whole internet: no network stands out, so none is named
+    nets = [f"{net} ({n})" for net, n in who["nets"] if n >= max(3, count * 0.05)]
+    return (f"{count} from {who['peers']} addresses" + (f", to port {ports}" if ports else "")
+            + (f", most from {', '.join(nets)}" if nets else ", from many networks")
+            + ". Looks like a SYN flood; the senders may be forged")
+
+
 def retransmit_types(rates: dict[str, float]) -> dict[str, float] | None:
     """Retransmitted data per second, what of it has no counter of its own, and its % of the segments sent.
     None without the extend. All counters come from the same run of the script, so they can be subtracted."""
@@ -158,8 +193,10 @@ class NetstatsModule(Module):
         for idx, row in per_version.items():
             if (ver := IP_VERSIONS.get(idx)):
                 cur |= {f"{ver}_{k}": v for k, v in row.items() if isinstance(v, int)}
+        extend = ""
         if (getattr(comps[0], "attrs", None) or {}).get("tcp_types"):
-            cur |= parse_tcp_extend(await read_output(ctx.snmp, TCP_EXTEND) or "")
+            extend = await read_output(ctx.snmp, TCP_EXTEND) or ""
+            cur |= parse_tcp_extend(extend)
         gauges = {*GAUGES, *TCP_EXTEND_GAUGES.values()}
         counter_names = [n for n in cur if n not in gauges]
 
@@ -179,6 +216,11 @@ class NetstatsModule(Module):
         result.metrics += [MetricSample(name, cur[name]) for name in sorted(gauges) if name in cur]
         result.metrics += [MetricSample(name, value) for name, value in rates.items() if not name.startswith("tcpx_")]
         result.metrics += [MetricSample(name, value) for name, value in (types or {}).items()]
+
+        if (half_open := cur.get("tcp_syn_recv")) is not None:
+            result.checks.append(CheckResult(
+                "tcp_half_open", "Half-open connections", value=half_open,
+                output=half_open_text(half_open, parse_half_open(extend)), perf={"half_open": half_open}))
 
         if not rates:
             return result

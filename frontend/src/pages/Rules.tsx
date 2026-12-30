@@ -13,7 +13,7 @@ const CHECKS: [string, string][] = [
   ["cpu_util", "CPU utilization (%)"], ["mem_used", "Memory used (%)"], ["storage_used", "Filesystem used (%)"],
   ["if", "Interface utilization (%)"], ["ping_rtt", "Ping RTT (ms)"], ["ping_loss", "Ping packet loss (%)"],
   ["probe_response", "Probe response time (ms)"], ["tls_days_left", "Certificate days left (below)"],
-  ["tcp_retrans", "TCP retransmits (%)"], ["udp_errors", "UDP receive errors (per second)"], ["temperature", "Temperature (°C)"],
+  ["tcp_retrans", "TCP retransmits (%)"], ["tcp_half_open", "Half-open connections (SYN flood)"], ["udp_errors", "UDP receive errors (per second)"], ["temperature", "Temperature (°C)"],
   ["proxy_errors", "Proxy 5xx answers (%)"], ["proxy_cert", "Proxy certificate days left (below)"], ["backup_age", "Backup age (hours)"], ["clock", "Clock wrong by (seconds)"],
 ];
 

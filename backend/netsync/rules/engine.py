@@ -31,6 +31,7 @@ DEFAULT_LEVELS: dict[str, Levels] = {
     "ping_loss": Levels(10, 50),
     "tls_days_left": Levels(21, 7, "below"),  # certificate expiry (probes)
     "tcp_retrans": Levels(5, 10),  # % of sent segments retransmitted
+    "tcp_half_open": Levels(50, 500),  # connections a client opened and never completed (SYN flood)
     "udp_errors": Levels(5, 50),  # received datagrams dropped per second
     "proxy_errors": Levels(10, 30),  # % of requests a reverse proxy answered with 5xx
     "proxy_cert": Levels(14, 3, "below"),  # days until a reverse proxy's next certificate expires

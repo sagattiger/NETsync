@@ -1,7 +1,8 @@
 #!/bin/sh
-# NETsync: why TCP segments are retransmitted (docs/TCP-RETRANSMITS.md). Counters only, no addresses.
+# NETsync: why TCP segments are retransmitted and who leaves connections half-open
+# (docs/TCP-RETRANSMITS.md). Counters, and in a flood the ports and source networks (never single addresses).
 # Run by snmpd:  extend netsync-tcp /usr/local/bin/netsync-tcp
-echo "# netsync-tcp 1"
+echo "# netsync-tcp 2"
 # netstat and snmp hold pairs of lines: "TcpExt: <names>", then "TcpExt: <values>"
 awk '
   $1 != "TcpExt:" && $1 != "Tcp:" { next }
@@ -11,6 +12,37 @@ awk '
         print name[$1, i], $i }
 ' /proc/net/netstat /proc/net/snmp
 # connections waiting for an answer now: 02 = SYN sent (we are calling), 03 = SYN received (a client is calling)
+# From 50 half-open connections on, also:
+#   SynPeers <different addresses>    SynPort <port> <connections>
+#   SynNet <a.b> <lowest c> <highest c> <connections>    for the IPv4 senders in a.b.0.0/16
 cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | awk '
-  $4 == "02" { out++ } $4 == "03" { in_++ }
-  END { print "SynSent", out + 0; print "SynRecv", in_ + 0 }'
+  function hex(s,  i, n) { n = 0; for (i = 1; i <= length(s); i++) n = n * 16 + index("0123456789ABCDEF", substr(s, i, 1)) - 1; return n }
+  function top(kind, list, max,  k, best, n) {
+    for (n = 0; n < max; n++) {
+      best = ""
+      for (k in list) if (list[k] > 0 && (best == "" || list[k] > list[best])) best = k
+      if (best == "") return
+      print kind, best (kind == "SynNet" ? " " lo[best] " " hi[best] : ""), list[best]
+      list[best] = 0
+    }
+  }
+  $4 == "02" { out++ }
+  $4 == "03" {
+    in_++
+    split($2, l, ":"); ports[l[2]]++
+    split($3, r, ":"); a = r[1]
+    if (!(a in seen)) { seen[a] = 1; peers++ }
+    if (length(a) == 32) { if (substr(a, 1, 24) != "0000000000000000FFFF0000") next; a = substr(a, 25) }
+    net = substr(a, 7, 2) substr(a, 5, 2); c = hex(substr(a, 3, 2))
+    if (!(net in nets) || c < lo16[net]) lo16[net] = c
+    if (!(net in nets) || c > hi16[net]) hi16[net] = c
+    nets[net]++
+  }
+  END {
+    print "SynSent", out + 0; print "SynRecv", in_ + 0
+    if (in_ < 50) exit
+    print "SynPeers", peers
+    for (p in ports) byport[hex(p)] = ports[p]
+    for (n in nets) { k = hex(substr(n, 1, 2)) "." hex(substr(n, 3, 2)); bynet[k] = nets[n]; lo[k] = lo16[n]; hi[k] = hi16[n] }
+    top("SynPort", byport, 3); top("SynNet", bynet, 6)
+  }'

@@ -4,7 +4,10 @@ from types import SimpleNamespace
 from pytest import approx
 
 from netsync.plugins.base import DeviceContext
-from netsync.plugins.builtin.netstats import COUNTERS, GAUGES, NetstatsModule
+from netsync.plugins.builtin.netstats import COUNTERS, GAUGES, NetstatsModule, parse_half_open
+from netsync.models import State
+from netsync.notify_rules import problem_type
+from netsync.rules.engine import RuleSet
 
 
 class FakeSnmp:
@@ -129,3 +132,41 @@ async def test_extend_is_found_at_discovery_and_only_then_polled():
     snmp.walked.clear()
     await NetstatsModule().poll(DeviceContext(None, snmp, [component()], datetime.now(UTC)))
     assert not any("8072" in o for o in snmp.walked)
+
+
+async def half_open(extra, count):
+    comp = component()
+    comp.attrs = {"tcp_types": True}
+    text = [*lines(1, 0, 0)[:-1], f"SynRecv {count}", *extra]
+    res = await NetstatsModule().poll(DeviceContext(None, ExtendSnmp(snmp_with(tcp_estab=3).values, text), [comp],
+                                                    datetime.now(UTC)))
+    return next(c for c in res.checks if c.check == "tcp_half_open")
+
+
+async def test_syn_flood_names_ports_and_networks():
+    c = await half_open(["SynPeers 1193", "SynPort 443 801", "SynPort 80 639", "SynNet 198.51 100 103 900",
+                         "SynNet 203.0 113 113 500", "SynNet 192.0 2 2 1"], 1440)
+    assert c.value == 1440
+    assert "1440 from 1193 addresses, to port 443, 80" in c.output
+    assert "198.51.100.0/22 (900), 203.0.113.0/24 (500)" in c.output and "192.0.2.0" not in c.output
+    assert RuleSet([]).evaluate(c, 1, set())[0] == State.CRIT
+    assert problem_type("tcp_half_open") == "attack"
+
+
+async def test_scattered_senders_name_no_network():
+    c = await half_open(["SynPeers 900", "SynPort 443 1000", "SynNet 198.51 1 250 4"], 1000)
+    assert "from many networks" in c.output
+
+
+async def test_a_few_half_open_connections_are_fine():
+    c = await half_open([], 12)
+    assert RuleSet([]).evaluate(c, 1, set())[0] == State.OK and "flood" not in c.output
+
+
+async def test_no_half_open_check_without_the_script():
+    res = await NetstatsModule().poll(DeviceContext(None, snmp_with(tcp_estab=3), [component()], datetime.now(UTC)))
+    assert not res.checks
+
+
+def test_broken_script_lines_are_ignored():
+    assert parse_half_open("SynNet 999.1 0 3 5\nSynNet x\nSynPort a 1\nSynPeers") == {"peers": 0, "ports": [], "nets": []}
